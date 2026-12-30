@@ -15,6 +15,8 @@
   const curCanvas = document.getElementById("cur");
   const cctx = curCanvas.getContext("2d");
   const lvlBadge = document.getElementById("lvlBadge");
+  const moldVal = document.getElementById("moldVal");
+  const eatenVal = document.getElementById("eatenVal");
   const dropsVal = document.getElementById("dropsVal");
   const timeVal = document.getElementById("timeVal");
   const techPill = document.getElementById("techPill");
@@ -22,6 +24,7 @@
   const pctText = document.getElementById("pctText");
   const barFill = document.getElementById("barFill");
   const victory = document.getElementById("victory");
+  const extinct = document.getElementById("extinct");
   const starsEl = document.getElementById("stars");
   const bFeed = document.getElementById("bFeed");
   const bSalt = document.getElementById("bSalt");
@@ -30,14 +33,15 @@
   const bReset = document.getElementById("bReset");
   const vReplay = document.getElementById("vReplay");
   const vNext = document.getElementById("vNext");
+  const eRetry = document.getElementById("eRetry");
   const paletteSel = document.getElementById("palette");
   const agentsSel = document.getElementById("agents");
 
   let ex = null, mem = null, wasmBytes = 0, importCount = 0;
   let agentCount = 50000, palette = 0, puzzleIdx = 0, brush = 1;
-  let drops = 0, levelStartAt = performance.now(), levelSolved = false;
+  let drops = 0, levelStartAt = performance.now(), levelSolved = false, lastMold = 0;
   let seed = ((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0) || 133742;
-  let pAgents = 0, pTrail = 0, pScratch = 0, pSalt = 0, pFood = 0, pPixels = 0;
+  let pAgents = 0, pTrail = 0, pScratch = 0, pSalt = 0, pFood = 0, pPixels = 0, pMeta = 0;
   let nAgentsF32 = 0, nPixelsU8 = PIX * 4, imgData = null;
 
   let curX = -100, curY = -100, curInside = false, drawing = false, activeKind = 1;
@@ -54,6 +58,7 @@
     if (pSalt) ex.blood_free(pSalt, PIX * 4);
     if (pFood) ex.blood_free(pFood, PIX);
     if (pPixels) ex.blood_free(pPixels, nPixelsU8);
+    if (pMeta) ex.blood_free(pMeta, 16);
     agentCount = count;
     nAgentsF32 = agentCount * 4;
     pAgents = ex.blood_alloc(nAgentsF32 * 4, 16) >>> 0;
@@ -62,6 +67,7 @@
     pSalt = ex.blood_alloc(PIX * 4, 16) >>> 0;
     pFood = ex.blood_alloc(PIX, 16) >>> 0;
     pPixels = ex.blood_alloc(nPixelsU8, 16) >>> 0;
+    pMeta = ex.blood_alloc(16, 16) >>> 0;
     loadPuzzle(puzzleIdx);
   }
 
@@ -87,12 +93,15 @@
     levelStartAt = performance.now();
     dropsVal.textContent = "0";
     victory.classList.remove("show");
+    extinct.classList.remove("show");
     lvlBadge.textContent = p.badge;
     goalText.textContent = p.goal;
     barFill.style.width = p.id === 0 ? "100%" : "0%";
     pctText.textContent = p.id === 0 ? "FREE PLAY" : "0%";
 
-    ex.reset_sim(pAgents, nAgentsF32, pTrail, PIX, pSalt, PIX, pFood, PIX, W, H, freshSeed());
+    const startAlive = p.id === 0 ? Math.min(20000, agentCount) : Math.min(15000, agentCount);
+    lastMold = startAlive;
+    ex.reset_sim(pAgents, nAgentsF32, pTrail, PIX, pSalt, PIX, pFood, PIX, pMeta, 4, W, H, startAlive, freshSeed());
     if (p.id === 0) {
       for (const [x, y, r] of [[235, 62, 10], [192, 146, 11], [152, 190, 13], [305, 148, 11], [182, 272, 12], [118, 326, 9], [412, 122, 9]]) paintKind(x, y, r, 1);
     } else if (p.id === 1) {
@@ -180,6 +189,7 @@
   bReset.addEventListener("click", () => loadPuzzle(puzzleIdx));
   vReplay.addEventListener("click", () => loadPuzzle(puzzleIdx));
   vNext.addEventListener("click", () => loadPuzzle(puzzleIdx + 1));
+  eRetry.addEventListener("click", () => loadPuzzle(puzzleIdx));
   paletteSel.addEventListener("change", () => { palette = parseInt(paletteSel.value, 10) || 0; });
   agentsSel.addEventListener("change", () => allocBuffers(parseInt(agentsSel.value, 10) || 50000));
   window.addEventListener("keydown", (e) => {
@@ -194,7 +204,7 @@
   function frame(now) {
     if (ex) {
       seed = (seed + 1) >>> 0;
-      ex.physarum_step(pAgents, nAgentsF32, pTrail, PIX, pScratch, PIX, pSalt, PIX, pFood, PIX, pPixels, nPixelsU8, W, H, palette >>> 0, seed);
+      ex.physarum_step(pAgents, nAgentsF32, pTrail, PIX, pScratch, PIX, pSalt, PIX, pFood, PIX, pPixels, nPixelsU8, pMeta, 4, W, H, palette >>> 0, seed);
       if (!imgData) imgData = ctx.createImageData(W, H);
       imgData.data.set(new Uint8ClampedArray(mem.buffer, pPixels, nPixelsU8));
       ctx.putImageData(imgData, 0, 0);
@@ -205,7 +215,16 @@
     if (now - lastAt >= 400) {
       const fps = Math.round((frames * 1000) / (now - lastAt));
       frames = 0; lastAt = now;
-      techPill.textContent = `${fps} FPS · ${(agentCount / 1000).toFixed(0)}K · ${(wasmBytes / 1024).toFixed(1)} KB · ${importCount} imp`;
+      techPill.textContent = `${fps} FPS · ${(wasmBytes / 1024).toFixed(1)} KB · ${importCount} imp`;
+      const alive = ex.living_agents(pMeta, 4) >>> 0;
+      const eaten = ex.food_eaten(pMeta, 4) >>> 0;
+      moldVal.textContent = alive >= 1000 ? `${(alive / 1000).toFixed(1)}K` : String(alive);
+      moldVal.style.color = alive > lastMold ? "#4ADE80" : (alive < lastMold ? "#EF4444" : "#F7EFE0");
+      lastMold = alive;
+      eatenVal.textContent = eaten >= 1000 ? `${(eaten / 1000).toFixed(1)}K` : String(eaten);
+      if (alive === 0 && !levelSolved) {
+        extinct.classList.add("show");
+      }
       const pid = PUZZLES[puzzleIdx].id;
       if (pid > 0 && !levelSolved) {
         const pct = ex.puzzle_progress(pTrail, PIX, W, H, pid) >>> 0;

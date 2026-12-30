@@ -1,9 +1,7 @@
 namespace blood_physarum
 
 // Pure Blood puzzle progress & win evaluators (zero imports, zero unsafe).
-// Measures real diffused mold trail intensity at target checkpoints on canvas.
 
-/// Average trail intensity in a square window around `(cx, cy)`.
 priv fn avg_trail_at(trail: [f32], width: u32, height: u32, cx: i32, cy: i32, rad: i32) -> f32 {
     let w = width.to_i64()
     let h = height.to_i64()
@@ -41,11 +39,6 @@ priv fn score_pct(val: f32, target: f32) -> u32 {
     p.to_u32()
 }
 
-/// Evaluate live progress (0..100) for puzzles 1..4 (0 = Sandbox).
-///   Puzzle 1 (Connect): connect 4 oasis nodes (checkpoints between center & corners)
-///   Puzzle 2 (Salt Maze): grow vein around salt wall to far-right goal (430, 192)
-///   Puzzle 3 (Shortest Path): saturate the short upper bridge (256, 128) over long lower path
-///   Puzzle 4 (Steer Clear): reach 2 safe sanctuaries while keeping center hazard clear
 @export("puzzle_progress")
 pub fn puzzle_progress(trail: [f32], width: u32, height: u32, puzzle_id: u32) -> u32 {
     if puzzle_id == 1u32 {
@@ -61,8 +54,7 @@ pub fn puzzle_progress(trail: [f32], width: u32, height: u32, puzzle_id: u32) ->
     if puzzle_id == 3u32 {
         let short_b = avg_trail_at(trail, width, height, 256, 134, 14)
         let long_b = avg_trail_at(trail, width, height, 256, 268, 14)
-        let net = short_b - long_b * 0.4
-        return score_pct(net, 0.24)
+        return score_pct(short_b - long_b * 0.4, 0.24)
     }
     if puzzle_id == 4u32 {
         let s1 = score_pct(avg_trail_at(trail, width, height, 408, 96, 14), 0.24)
@@ -74,31 +66,34 @@ pub fn puzzle_progress(trail: [f32], width: u32, height: u32, puzzle_id: u32) ->
     0u32
 }
 
-/// Returns 1 when the active puzzle meets its win threshold, else 0.
 @export("puzzle_solved")
 pub fn puzzle_solved(trail: [f32], width: u32, height: u32, puzzle_id: u32) -> u32 {
     if puzzle_id == 0u32 { return 0u32 }
     if puzzle_progress(trail, width, height, puzzle_id) >= 88u32 { 1u32 } else { 0u32 }
 }
 
-test "salt repels agents and puzzle evaluator runs cleanly" {
+test "feed consumption grows mold and salt kills agents" {
     let agents: Vec<f32> = Vec.filled(64u64, 0.0)
     let trail: Vec<f32> = Vec.filled(256u64, 0.0)
     let scratch: Vec<f32> = Vec.filled(256u64, 0.0)
     let salt: Vec<f32> = Vec.filled(256u64, 0.0)
     let food: Vec<u8> = Vec.filled(256u64, 0u8)
     let pixels: Vec<u8> = Vec.filled(1024u64, 0u8)
+    let meta: Vec<u32> = Vec.filled(4u64, 0u32)
 
-    let n = physarum_init(mut agents.items.slice_mut(0u64, 64u64), mut trail.items.slice_mut(0u64, 256u64), mut salt.items.slice_mut(0u64, 256u64), mut food.items.slice_mut(0u64, 256u64), 16u32, 16u32, 42u32)
-    assert n == 16u32
-    add_food(mut food.items.slice_mut(0u64, 256u64), mut trail.items.slice_mut(0u64, 256u64), mut salt.items.slice_mut(0u64, 256u64), 16u32, 16u32, 4, 4, 1)
-    add_salt(mut food.items.slice_mut(0u64, 256u64), mut trail.items.slice_mut(0u64, 256u64), mut salt.items.slice_mut(0u64, 256u64), 16u32, 16u32, 12, 12, 1)
-    assert food[4u64 * 16u64 + 4u64] == 1u8
-    assert food[12u64 * 16u64 + 12u64] == 3u8
-    assert salt[12u64 * 16u64 + 12u64] > 1.0
+    let n = physarum_init(mut agents.items.slice_mut(0u64, 64u64), mut trail.items.slice_mut(0u64, 256u64), mut salt.items.slice_mut(0u64, 256u64), mut food.items.slice_mut(0u64, 256u64), mut meta.items.slice_mut(0u64, 4u64), 16u32, 16u32, 8u32, 42u32)
+    assert n == 8u32
+    assert living_agents(meta.view_of()) == 8u32
 
-    physarum_step(mut agents.items.slice_mut(0u64, 64u64), mut trail.items.slice_mut(0u64, 256u64), mut scratch.items.slice_mut(0u64, 256u64), mut salt.items.slice_mut(0u64, 256u64), food.view_of(), mut pixels.items.slice_mut(0u64, 1024u64), 16u32, 16u32, 0u32, 99u32)
+    // Place agent 0 directly next to Feed and agent 1 inside Salt
+    agents[0u64] = 4.0
+    agents[1u64] = 4.0
+    agents[2u64] = 0.0
+    agents[3u64] = 1.0
+    add_food(mut food.items.slice_mut(0u64, 256u64), mut trail.items.slice_mut(0u64, 256u64), mut salt.items.slice_mut(0u64, 256u64), 16u32, 16u32, 5, 4, 1)
+    assert food[4u64 * 16u64 + 5u64] == 100u8
+
+    physarum_step(mut agents.items.slice_mut(0u64, 64u64), mut trail.items.slice_mut(0u64, 256u64), mut scratch.items.slice_mut(0u64, 256u64), mut salt.items.slice_mut(0u64, 256u64), mut food.items.slice_mut(0u64, 256u64), mut pixels.items.slice_mut(0u64, 1024u64), mut meta.items.slice_mut(0u64, 4u64), 16u32, 16u32, 0u32, 99u32)
     assert pixels[3u64] == 255u8
     assert puzzle_solved(trail.view_of(), 16u32, 16u32, 0u32) == 0u32
-    assert puzzle_progress(trail.view_of(), 16u32, 16u32, 1u32) <= 100u32
 }

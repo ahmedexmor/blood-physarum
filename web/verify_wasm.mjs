@@ -9,30 +9,37 @@ const inst = await WebAssembly.instantiate(mod, {});
 const ex = inst.exports;
 if (typeof ex.__wasm_call_ctors === "function") ex.__wasm_call_ctors();
 
-const W = 16, H = 16, PIX = W * H, N = 16;
+const W = 16, H = 16, PIX = W * H, N = 32;
 const pAgents = ex.blood_alloc(N * 4 * 4, 16) >>> 0;
 const pTrail = ex.blood_alloc(PIX * 4, 16) >>> 0;
 const pScratch = ex.blood_alloc(PIX * 4, 16) >>> 0;
 const pSalt = ex.blood_alloc(PIX * 4, 16) >>> 0;
 const pFood = ex.blood_alloc(PIX, 16) >>> 0;
 const pPixels = ex.blood_alloc(PIX * 4, 16) >>> 0;
+const pMeta = ex.blood_alloc(16, 16) >>> 0;
 
-// Verify distinct seeds produce different semi-random initial states
-ex.physarum_init(pAgents, N * 4, pTrail, PIX, pSalt, PIX, pFood, PIX, W, H, 111);
-const s1 = Array.from(new Float32Array(ex.memory.buffer, pAgents, 4)).map((v) => v.toFixed(3));
-ex.physarum_init(pAgents, N * 4, pTrail, PIX, pSalt, PIX, pFood, PIX, W, H, 99999);
-const s2 = Array.from(new Float32Array(ex.memory.buffer, pAgents, 4)).map((v) => v.toFixed(3));
-const seedsDiffer = s1.join(",") !== s2.join(",");
+// 1. Test Food consumption + living agent growth
+ex.physarum_init(pAgents, N * 4, pTrail, PIX, pSalt, PIX, pFood, PIX, pMeta, 4, W, H, 10, 111);
+const beforeFeed = ex.living_agents(pMeta, 4) >>> 0;
+ex.add_food(pFood, PIX, pTrail, PIX, pSalt, PIX, W, H, 8, 8, 6);
+const foodBefore = new Uint8Array(ex.memory.buffer, pFood, PIX)[8 * 16 + 8];
+for (let s = 0; s < 6; s++) {
+  ex.physarum_step(pAgents, N * 4, pTrail, PIX, pScratch, PIX, pSalt, PIX, pFood, PIX, pPixels, PIX * 4, pMeta, 4, W, H, 0, 100 + s);
+}
+const afterFeed = ex.living_agents(pMeta, 4) >>> 0;
+const eaten = ex.food_eaten(pMeta, 4) >>> 0;
 
-ex.add_food(pFood, PIX, pTrail, PIX, pSalt, PIX, W, H, 4, 4, 1);
-ex.add_salt(pFood, PIX, pTrail, PIX, pSalt, PIX, W, H, 12, 12, 1);
-ex.physarum_step(pAgents, N * 4, pTrail, PIX, pScratch, PIX, pSalt, PIX, pFood, PIX, pPixels, PIX * 4, W, H, 0, 99);
-const saltVal = new Float32Array(ex.memory.buffer, pSalt, PIX)[12 * 16 + 12];
-const px = new Uint8Array(ex.memory.buffer, pPixels, PIX * 4);
-const feedR = px[(4 * 16 + 4) * 4], feedG = px[(4 * 16 + 4) * 4 + 1], feedB = px[(4 * 16 + 4) * 4 + 2];
-const saltR = px[(12 * 16 + 12) * 4], saltG = px[(12 * 16 + 12) * 4 + 1], saltB = px[(12 * 16 + 12) * 4 + 2];
-console.log(`SEEDS_DIFFER=${seedsDiffer} FEED_RGB=${feedR},${feedG},${feedB} SALT_RGB=${saltR},${saltG},${saltB} SALT=${saltVal.toFixed(3)}`);
-if (imports.length !== 0 || !seedsDiffer || !(feedG > feedR) || !(saltR > saltG) || saltVal <= 0.5) {
+// 2. Test concentrated Salt kills living agents
+ex.physarum_init(pAgents, N * 4, pTrail, PIX, pSalt, PIX, pFood, PIX, pMeta, 4, W, H, 16, 222);
+const beforeSalt = ex.living_agents(pMeta, 4) >>> 0;
+ex.add_salt(pFood, PIX, pTrail, PIX, pSalt, PIX, W, H, 8, 8, 12);
+for (let s = 0; s < 5; s++) {
+  ex.physarum_step(pAgents, N * 4, pTrail, PIX, pScratch, PIX, pSalt, PIX, pFood, PIX, pPixels, PIX * 4, pMeta, 4, W, H, 0, 200 + s);
+}
+const afterSalt = ex.living_agents(pMeta, 4) >>> 0;
+
+console.log(`FEED_GROWTH=${beforeFeed}->${afterFeed} EATEN=${eaten} FOOD0=${foodBefore} SALT_DEATH=${beforeSalt}->${afterSalt}`);
+if (imports.length !== 0 || afterFeed <= beforeFeed || eaten <= 0 || afterSalt >= beforeSalt) {
   process.exit(1);
 }
 console.log("WASM_VERIFY_OK");

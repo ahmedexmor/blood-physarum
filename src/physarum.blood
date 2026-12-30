@@ -1,15 +1,16 @@
 namespace blood_physarum
 
 // Pure, zero-import, caps: [] Jones (2010) Physarum slime-mold engine with
-// Good (Feed=1) / Bad (Salt=3) diffusing chemotaxis + Solid Barriers (Wall=2).
+// living-colony population dynamics (food consumption grows mold, Salt kills it).
 //
-// Memory layout (allocated once in JS via blood_alloc, passed as disjoint slices):
-//   agents  : [f32]  len = agent_count * 4  (x, y, angle, speed_bias)
-//   trail   : [f32]  len = width * height   (pheromone / attractant field)
-//   scratch : [f32]  len = width * height   (diffusion double-buffer)
-//   salt    : [f32]  len = width * height   (diffusing repellent field)
-//   food    : [u8]   len = width * height   (0=empty, 1=feed, 2=wall, 3=salt)
-//   pixels  : [u8]   len = width * height * 4 (RGBA canvas ImageData)
+// `food: [u8]` cell encoding (zero extra memory):
+//   0        = empty
+//   1..=100  = edible FEED biomass (shrinks as eaten, spawns new living mold!)
+//   200      = solid WALL barrier
+//   201..255 = active SALT hazard (outer gradient repels, core kills & neutralizes)
+//
+// `meta: [u32]` len >= 4:
+//   [0] = living_agents, [1] = food_eaten, [2] = killed_by_salt, [3] = spawn_cursor
 
 priv fn xorshift32(mut state: u32) -> u32 {
     let x = state
@@ -36,7 +37,6 @@ priv fn fast_cos(angle: f32) -> f32 {
     fast_sin(angle + 1.5707963)
 }
 
-/// Sample net chemotaxis signal: positive attractant (trail + feed) minus salt repellent.
 priv fn sense_at(trail: [f32], salt: [f32], food: [u8], width: u32, height: u32, fx: f32, fy: f32) -> f32 {
     let wf = width.to_f32()
     let hf = height.to_f32()
@@ -53,11 +53,23 @@ priv fn sense_at(trail: [f32], salt: [f32], food: [u8], width: u32, height: u32,
     let idx = iy * width.to_u64() + ix
     if idx >= trail.len() || idx >= food.len() || idx >= salt.len() { return 0.0 }
     let cell = food[idx]
-    if cell == 2u8 { return -6.0 }
-    if cell == 3u8 { return -8.0 }
+    if cell == 200u8 { return -6.0 }
+    if cell >= 201u8 { return -8.0 }
     let rep = salt[idx] * 5.0
-    if cell == 1u8 { return trail[idx] + 5.5 - rep }
+    if cell >= 1u8 && cell <= 100u8 {
+        return trail[idx] + 3.5 + (cell.to_f32() / 100.0) * 3.0 - rep
+    }
     trail[idx] - rep
+}
+
+@export("living_agents")
+pub fn living_agents(meta: [u32]) -> u32 {
+    if meta.len() > 0u64 { meta[0u64] } else { 0u32 }
+}
+
+@export("food_eaten")
+pub fn food_eaten(meta: [u32]) -> u32 {
+    if meta.len() > 1u64 { meta[1u64] } else { 0u32 }
 }
 
 @export("physarum_init")
@@ -66,22 +78,27 @@ pub fn physarum_init(
     mut trail: [f32],
     mut salt: [f32],
     mut food: [u8],
+    mut meta: [u32],
     width: u32,
     height: u32,
+    initial_alive: u32,
     seed: u32,
 ) -> u32 {
     for i in 0..trail.len() { trail[i] = 0.0 }
     for i in 0..salt.len() { salt[i] = 0.0 }
     for i in 0..food.len() { food[i] = 0u8 }
 
-    let count = agents.len() / 4u64
+    let cap = agents.len() / 4u64
+    let alive_target = initial_alive.to_u64()
+    if alive_target > cap { alive_target = cap }
+
     let rng = if seed == 0u32 { 133742069u32 } else { seed }
     let two_pi: f32 = 6.2831853
     let wf = width.to_f32()
     let hf = height.to_f32()
     let base_r = (if width < height { width } else { height }).to_f32() * 0.24
 
-    // Semi-random organic multi-cluster spawn (2 or 3 jittered hubs per seed)
+    // Semi-random organic multi-cluster spawn
     let c0x = wf * (0.34 + ((xorshift32(mut rng) & 1023u32).to_f32() / 1023.0) * 0.32)
     let c0y = hf * (0.34 + ((xorshift32(mut rng) & 1023u32).to_f32() / 1023.0) * 0.32)
     let c1x = wf * (0.30 + ((xorshift32(mut rng) & 1023u32).to_f32() / 1023.0) * 0.40)
@@ -89,28 +106,42 @@ pub fn physarum_init(
     let c2x = wf * (0.32 + ((xorshift32(mut rng) & 1023u32).to_f32() / 1023.0) * 0.36)
     let c2y = hf * (0.32 + ((xorshift32(mut rng) & 1023u32).to_f32() / 1023.0) * 0.36)
 
-    for i in 0..count {
-        let u1 = (xorshift32(mut rng) & 65535u32).to_f32() / 65535.0
-        let u2 = (xorshift32(mut rng) & 65535u32).to_f32() / 65535.0
-        let u3 = (xorshift32(mut rng) & 65535u32).to_f32() / 65535.0
-        let pick = i % 3u64
-        let hx = if pick == 0u64 { c0x } else if pick == 1u64 { c1x } else { c2x }
-        let hy = if pick == 0u64 { c0y } else if pick == 1u64 { c1y } else { c2y }
-        let theta = u1 * two_pi
-        let rad = base_r * (0.12 + 0.88 * u2)
-        let px = hx + fast_cos(theta) * rad
-        let py = hy + fast_sin(theta) * rad
-        if px < 4.0 { px = 4.0 }
-        if px >= wf - 4.0 { px = wf - 4.0 }
-        if py < 4.0 { py = 4.0 }
-        if py >= hf - 4.0 { py = hf - 4.0 }
+    for i in 0..cap {
         let base = i * 4u64
-        agents[base] = px
-        agents[base + 1u64] = py
-        agents[base + 2u64] = theta + 3.1415927 + (u3 - 0.5) * 1.15
-        agents[base + 3u64] = 0.88 + u3 * 0.48
+        if i < alive_target {
+            let u1 = (xorshift32(mut rng) & 65535u32).to_f32() / 65535.0
+            let u2 = (xorshift32(mut rng) & 65535u32).to_f32() / 65535.0
+            let u3 = (xorshift32(mut rng) & 65535u32).to_f32() / 65535.0
+            let pick = i % 3u64
+            let hx = if pick == 0u64 { c0x } else if pick == 1u64 { c1x } else { c2x }
+            let hy = if pick == 0u64 { c0y } else if pick == 1u64 { c1y } else { c2y }
+            let theta = u1 * two_pi
+            let rad = base_r * (0.12 + 0.88 * u2)
+            let px = hx + fast_cos(theta) * rad
+            let py = hy + fast_sin(theta) * rad
+            if px < 4.0 { px = 4.0 }
+            if px >= wf - 4.0 { px = wf - 4.0 }
+            if py < 4.0 { py = 4.0 }
+            if py >= hf - 4.0 { py = hf - 4.0 }
+            agents[base] = px
+            agents[base + 1u64] = py
+            agents[base + 2u64] = theta + 3.1415927 + (u3 - 0.5) * 1.15
+            agents[base + 3u64] = 0.88 + u3 * 0.48
+        } else {
+            agents[base] = 0.0
+            agents[base + 1u64] = 0.0
+            agents[base + 2u64] = 0.0
+            agents[base + 3u64] = 0.0
+        }
     }
-    count.to_u32()
+
+    if meta.len() >= 4u64 {
+        meta[0u64] = alive_target.to_u32()
+        meta[1u64] = 0u32
+        meta[2u64] = 0u32
+        meta[3u64] = alive_target.to_u32()
+    }
+    alive_target.to_u32()
 }
 
 @export("reset_sim")
@@ -119,11 +150,13 @@ pub fn reset_sim(
     mut trail: [f32],
     mut salt: [f32],
     mut food: [u8],
+    mut meta: [u32],
     width: u32,
     height: u32,
+    initial_alive: u32,
     seed: u32,
 ) -> u32 {
-    physarum_init(mut agents, mut trail, mut salt, mut food, width, height, seed)
+    physarum_init(mut agents, mut trail, mut salt, mut food, mut meta, width, height, initial_alive, seed)
 }
 
 @export("physarum_paint")
@@ -159,17 +192,20 @@ pub fn physarum_paint(
             if dx * dx + dy * dy <= r2 {
                 let idx = (y * w + x).to_u64()
                 if idx < food.len() {
-                    food[idx] = kind
                     if kind == 1u8 {
-                        if idx < trail.len() { trail[idx] = 1.7 }
+                        food[idx] = 100u8
+                        if idx < trail.len() { trail[idx] = 1.65 }
                         if idx < salt.len() { salt[idx] = 0.0 }
                     } else if kind == 3u8 {
-                        if idx < salt.len() { salt[idx] = 1.4 }
+                        food[idx] = 255u8
+                        if idx < salt.len() { salt[idx] = 1.45 }
                         if idx < trail.len() { trail[idx] = 0.0 }
                     } else if kind == 2u8 {
+                        food[idx] = 200u8
                         if idx < trail.len() { trail[idx] = 0.0 }
                         if idx < salt.len() { salt[idx] = 0.0 }
                     } else {
+                        food[idx] = 0u8
                         if idx < salt.len() { salt[idx] = 0.0 }
                     }
                 }
@@ -195,11 +231,6 @@ pub fn add_salt(mut food: [u8], mut trail: [f32], mut salt: [f32], w: u32, h: u3
     physarum_paint(mut food, mut trail, mut salt, w, h, x, y, r, 3u8)
 }
 
-/// 4-way unmistakable high-contrast stimulus colors (zero neon teal):
-///   Mold  : Warm Amber-Gold / Cream (#F59E0B -> #FEF3C7)
-///   Feed  : Living Emerald Green (#22C55E core + bright green halo)
-///   Salt  : Hazard Crimson Red (#EF4444 core + warning red halo)
-///   Wall  : Light Warm Stone / Slate (#CBD5E1 / #94A3B8)
 priv fn write_pixel(mut pixels: [u8], idx: u64, val: f32, sv: f32, cell: u8, palette: u32) {
     let p = idx * 4u64
     let v = val
@@ -214,23 +245,22 @@ priv fn write_pixel(mut pixels: [u8], idx: u64, val: f32, sv: f32, cell: u8, pal
     let gr: u8 = 0u8
     let b: u8 = 0u8
 
-    if cell == 3u8 {
-        // Salt core: Hazard Crimson Red (#EF4444)
-        r = 239u8
-        gr = 68u8
-        b = 68u8
-    } else if cell == 2u8 {
-        // Wall core: Light Warm Stone / Slate (#CBD5E1)
+    if cell >= 201u8 {
+        let sf = (cell - 200u8).to_f32() / 55.0
+        r = (145.0 + sf * 94.0).to_u8()
+        gr = (42.0 + sf * 26.0).to_u8()
+        b = (42.0 + sf * 26.0).to_u8()
+    } else if cell == 200u8 {
         r = 203u8
         gr = 213u8
         b = 225u8
-    } else if cell == 1u8 {
-        // Feed core: Living Emerald Green (#4ADE80)
-        r = 74u8
-        gr = 222u8
-        b = 128u8
+    } else if cell >= 1u8 && cell <= 100u8 {
+        // Living Emerald Green scales down visibly as mold eats it!
+        let ff = 0.28 + (cell.to_f32() / 100.0) * 0.72
+        r = (32.0 + ff * 42.0).to_u8()
+        gr = (92.0 + ff * 130.0).to_u8()
+        b = (52.0 + ff * 76.0).to_u8()
     } else if palette == 1u32 {
-        // Archival Ink on Vellum (warm rag parchment ground, unmistakable emerald/red halos)
         let rf = 246.0 - g * 195.0 + s * 10.0
         let gf = 240.0 - g * 185.0 - s * 165.0
         let bf = 228.0 - g * 195.0 - s * 160.0
@@ -238,7 +268,6 @@ priv fn write_pixel(mut pixels: [u8], idx: u64, val: f32, sv: f32, cell: u8, pal
         gr = (if gf < 0.0 { 0.0 } else { if gf > 255.0 { 255.0 } else { gf } }).to_u8()
         b = (if bf < 0.0 { 0.0 } else { if bf > 255.0 { 255.0 } else { bf } }).to_u8()
     } else if palette == 2u32 {
-        // Copper & Lapis (deep navy ground, amber-copper mold, crimson salt aura)
         let rf = 14.0 + g * 195.0 + g2 * 40.0 + s * 175.0
         let gf = 23.0 + g * 108.0 + g2 * 92.0 + s * 14.0
         let bf = 42.0 + g * 58.0 + g2 * 38.0 + s * 14.0
@@ -246,7 +275,6 @@ priv fn write_pixel(mut pixels: [u8], idx: u64, val: f32, sv: f32, cell: u8, pal
         gr = (if gf > 255.0 { 255.0 } else { gf }).to_u8()
         b = (if bf > 255.0 { 255.0 } else { bf }).to_u8()
     } else {
-        // Obsidian & Amber Gold (#12100E -> #F59E0B -> #FEF3C7, crimson salt aura)
         let rf = 18.0 + g * 227.0 + g2 * 10.0 + s * 165.0
         let gf = 16.0 + g * 142.0 + g2 * 85.0 + s * 14.0
         let bf = 14.0 - g * 3.0 + g2 * 188.0 + s * 18.0
@@ -267,8 +295,9 @@ pub fn physarum_step(
     mut trail: [f32],
     mut scratch: [f32],
     mut salt: [f32],
-    food: [u8],
+    mut food: [u8],
     mut pixels: [u8],
+    mut meta: [u32],
     width: u32,
     height: u32,
     palette: u32,
@@ -285,14 +314,22 @@ pub fn physarum_step(
     let deposit: f32 = 0.28
     let rng = if seed == 0u32 { 987654321u32 } else { seed }
 
-    // 1. Steer agents toward Feed/trail and sharply away from Salt/Walls
-    let count = agents.len() / 4u64
-    for i in 0..count {
+    let cap = agents.len() / 4u64
+    let alive: u32 = 0u32
+    let eaten: u32 = if meta.len() > 1u64 { meta[1u64] } else { 0u32 }
+    let killed: u32 = if meta.len() > 2u64 { meta[2u64] } else { 0u32 }
+    let spawn_cur: u64 = if meta.len() > 3u64 { meta[3u64].to_u64() % cap } else { 0u64 }
+
+    for i in 0..cap {
         let base = i * 4u64
+        let spd = agents[base + 3u64]
+        if spd <= 0.0 {
+            continue
+        }
+        alive += 1u32
         let px = agents[base]
         let py = agents[base + 1u64]
         let ang = agents[base + 2u64]
-        let spd = agents[base + 3u64]
 
         let sf = sense_at(trail, salt, food, width, height, px + fast_cos(ang) * sensor_dist, py + fast_sin(ang) * sensor_dist)
         let sl = sense_at(trail, salt, food, width, height, px + fast_cos(ang - sensor_ang) * sensor_dist, py + fast_sin(ang - sensor_ang) * sensor_dist)
@@ -320,7 +357,18 @@ pub fn physarum_step(
         if ix < w && iy < h {
             let pidx = iy * w + ix
             let cell = food[pidx]
-            if cell == 2u8 || cell == 3u8 {
+            if cell >= 201u8 || salt[pidx] > 0.52 {
+                // Concentrated Salt kills the agent and slowly neutralizes!
+                agents[base + 3u64] = 0.0
+                if alive > 0u32 { alive -= 1u32 }
+                killed += 1u32
+                if cell >= 202u8 {
+                    food[pidx] = cell - 1u8
+                } else if cell == 201u8 {
+                    food[pidx] = 0u8
+                }
+                continue
+            } else if cell == 200u8 {
                 ang = ang + 3.1415927 + (rv - 0.5) * 1.15
                 nx = px
                 ny = py
@@ -328,6 +376,22 @@ pub fn physarum_step(
                 let tv = trail[pidx] + deposit
                 if tv > 1.8 { tv = 1.8 }
                 trail[pidx] = tv
+                if cell >= 1u8 && cell <= 100u8 {
+                    // Consume a bite & spawn a new living mold agent!
+                    food[pidx] = cell - 1u8
+                    eaten += 1u32
+                    if cap > 0u64 {
+                        let sbase = spawn_cur * 4u64
+                        if agents[sbase + 3u64] <= 0.0 {
+                            agents[sbase] = nx
+                            agents[sbase + 1u64] = ny
+                            agents[sbase + 2u64] = (rv * 6.2831853)
+                            agents[sbase + 3u64] = 0.90 + rv * 0.42
+                            alive += 1u32
+                        }
+                        spawn_cur = (spawn_cur + 1u64) % cap
+                    }
+                }
             }
         }
         agents[base] = nx
@@ -335,7 +399,14 @@ pub fn physarum_step(
         agents[base + 2u64] = ang
     }
 
-    // 2. Diffuse + decay pheromone trail (3x3 box blur)
+    if meta.len() >= 4u64 {
+        meta[0u64] = alive
+        meta[1u64] = eaten
+        meta[2u64] = killed
+        meta[3u64] = spawn_cur.to_u32()
+    }
+
+    // Diffuse + decay pheromone trail
     let decay: f32 = 0.905
     let inv9: f32 = 0.11111111
     for y in 1..(h - 1u64) {
@@ -345,14 +416,17 @@ pub fn physarum_step(
         for x in 1..(w - 1u64) {
             let idx = row + x
             let cell = food[idx]
-            if cell == 2u8 || cell == 3u8 {
+            if cell >= 200u8 {
                 scratch[idx] = 0.0
             } else {
                 let sum = trail[ru + x - 1u64] + trail[ru + x] + trail[ru + x + 1u64]
                     + trail[row + x - 1u64] + trail[idx] + trail[row + x + 1u64]
                     + trail[rd + x - 1u64] + trail[rd + x] + trail[rd + x + 1u64]
                 let v = sum * inv9 * decay
-                if cell == 1u8 { v = 1.35 }
+                if cell >= 1u8 && cell <= 100u8 {
+                    let fv = 0.45 + (cell.to_f32() / 100.0) * 0.90
+                    if fv > v { v = fv }
+                }
                 scratch[idx] = v
             }
         }
@@ -362,7 +436,7 @@ pub fn physarum_step(
         trail[idx] = scratch[idx]
     }
 
-    // 3. Diffuse + decay salt repellent field (slightly tighter radius, crimson halo)
+    // Diffuse + decay salt repellent field
     let s_decay: f32 = 0.885
     for y in 1..(h - 1u64) {
         let row = y * w
@@ -371,10 +445,10 @@ pub fn physarum_step(
         for x in 1..(w - 1u64) {
             let idx = row + x
             let cell = food[idx]
-            if cell == 2u8 {
+            if cell == 200u8 {
                 scratch[idx] = 0.0
-            } else if cell == 3u8 {
-                scratch[idx] = 1.35
+            } else if cell >= 201u8 {
+                scratch[idx] = (cell - 200u8).to_f32() / 55.0 * 1.35
             } else {
                 let sum = salt[ru + x] + salt[row + x - 1u64] + salt[idx] * 2.0 + salt[row + x + 1u64] + salt[rd + x]
                 scratch[idx] = sum * 0.16666667 * s_decay

@@ -11,6 +11,8 @@ Package {
             "reset_sim",
             "puzzle_progress",
             "puzzle_solved",
+            "living_agents",
+            "food_eaten",
         ],
     },
 }

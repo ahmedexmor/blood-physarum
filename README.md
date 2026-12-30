@@ -1,5 +1,7 @@
 # blood-physarum
 
+**Live demo:** [https://ahmedexmor.github.io/blood-physarum/](https://ahmedexmor.github.io/blood-physarum/)
+
 **Interactive Physarum slime-mold puzzle game compiled from pure [Blood](https://github.com/anomalyco/blood) (`v0.0.28`) to a `14.5 KB` gzipped, zero-import WebAssembly module.**
 
 > **Pre-alpha notice:** Built on **Blood `v0.0.28`** (pre-1.0, no backward-compatibility guarantee, unaudited runtime/crypto). Intended for interactive visualization, emergence demos, and WebAssembly exploration — **not for production security-critical deployments.**

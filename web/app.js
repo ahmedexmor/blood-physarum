@@ -5,38 +5,37 @@
   const H = 384;
   const PIX = W * H;
 
+  const PUZZLES = [
+    { id: 0, label: "Sandbox", goal: "Sandbox: Morocco Caravan network — paint Feed (attracts), Salt (repels), or Walls." },
+    { id: 1, label: "1 · Connect", goal: "Connect all 4 oasis food nodes into 1 living transport network." },
+    { id: 2, label: "2 · Salt Maze", goal: "Guide the mold around the Salt barriers from Start (left) to Goal (right) using Feed." },
+    { id: 3, label: "3 · Shortest Path", goal: "Guide the mold across the short upper bridge instead of the long lower detour." },
+    { id: 4, label: "4 · Steer Clear", goal: "Use Salt to deflect mold away from the center hazard into both safe sanctuaries." },
+  ];
+
   const canvas = document.getElementById("c");
   const ctx = canvas.getContext("2d", { alpha: false });
   const hud = document.getElementById("hud");
+  const goalText = document.getElementById("goalText");
+  const badge = document.getElementById("badge");
+  const bFeed = document.getElementById("bFeed");
+  const bSalt = document.getElementById("bSalt");
+  const bWall = document.getElementById("bWall");
+  const bPuzzle = document.getElementById("bPuzzle");
+  const bReset = document.getElementById("bReset");
   const paletteSel = document.getElementById("palette");
   const agentsSel = document.getElementById("agents");
-  const brushFoodBtn = document.getElementById("brushFood");
-  const brushWallBtn = document.getElementById("brushWall");
-  const brushEraseBtn = document.getElementById("brushErase");
-  const btnReset = document.getElementById("btnReset");
-  const btnPause = document.getElementById("btnPause");
-  const presetBtns = Array.from(document.querySelectorAll("button[data-preset]"));
 
-  let ex = null;
-  let mem = null;
-  let wasmBytes = 0;
-  let importCount = 0;
-
-  let agentCount = 50000;
-  let palette = 0;
-  let preset = "morocco";
-  let brush = 1; // 1 = food, 2 = wall, 0 = erase
-  let paused = false;
-  let seed = 133742;
-
-  let pAgents = 0, pTrail = 0, pScratch = 0, pFood = 0, pPixels = 0;
-  let nAgentsF32 = 0, nPixelsU8 = PIX * 4;
-  let imgData = null;
+  let ex = null, mem = null, wasmBytes = 0, importCount = 0;
+  let agentCount = 50000, palette = 0, puzzleIdx = 0, brush = 1, seed = 133742;
+  let pAgents = 0, pTrail = 0, pScratch = 0, pSalt = 0, pFood = 0, pPixels = 0;
+  let nAgentsF32 = 0, nPixelsU8 = PIX * 4, imgData = null;
 
   function allocBuffers(count) {
     if (pAgents) ex.blood_free(pAgents, nAgentsF32 * 4);
     if (pTrail) ex.blood_free(pTrail, PIX * 4);
     if (pScratch) ex.blood_free(pScratch, PIX * 4);
+    if (pSalt) ex.blood_free(pSalt, PIX * 4);
     if (pFood) ex.blood_free(pFood, PIX);
     if (pPixels) ex.blood_free(pPixels, nPixelsU8);
 
@@ -45,136 +44,125 @@
     pAgents = ex.blood_alloc(nAgentsF32 * 4, 16) >>> 0;
     pTrail = ex.blood_alloc(PIX * 4, 16) >>> 0;
     pScratch = ex.blood_alloc(PIX * 4, 16) >>> 0;
+    pSalt = ex.blood_alloc(PIX * 4, 16) >>> 0;
     pFood = ex.blood_alloc(PIX, 16) >>> 0;
     pPixels = ex.blood_alloc(nPixelsU8, 16) >>> 0;
-    if (!pAgents || !pTrail || !pScratch || !pFood || !pPixels) {
+    if (!pAgents || !pTrail || !pScratch || !pSalt || !pFood || !pPixels) {
       throw new Error("blood_alloc failed");
     }
-    ex.physarum_init(pAgents, nAgentsF32, pTrail, PIX, pFood, PIX, W, H, seed >>> 0);
-    applyPreset(preset);
+    loadPuzzle(puzzleIdx);
   }
 
-  function paint(cx, cy, r, kind) {
-    ex.physarum_paint(pFood, PIX, pTrail, PIX, W, H, cx | 0, cy | 0, r | 0, kind & 255);
+  function paintKind(x, y, r, kind) {
+    if (kind === 1) ex.add_food(pFood, PIX, pTrail, PIX, pSalt, PIX, W, H, x | 0, y | 0, r | 0);
+    else if (kind === 3) ex.add_salt(pFood, PIX, pTrail, PIX, pSalt, PIX, W, H, x | 0, y | 0, r | 0);
+    else ex.add_wall(pFood, PIX, pTrail, PIX, pSalt, PIX, W, H, x | 0, y | 0, r | 0);
   }
 
-  function applyPreset(name) {
-    preset = name;
-    for (const b of presetBtns) {
-      b.classList.toggle("active", b.dataset.preset === name);
-    }
-    if (name === "morocco") {
-      // Tangier, Rabat, Casablanca, Fes, Marrakech, Agadir, Oujda
-      const pts = [
-        [235, 62, 10],  // Tangier
-        [192, 146, 11], // Rabat
-        [152, 190, 13], // Casablanca
-        [305, 148, 11], // Fes
-        [182, 272, 12], // Marrakech
-        [118, 326, 9],  // Agadir
-        [412, 122, 9],  // Oujda
-        [262, 214, 7],  // Beni Mellal
-      ];
-      for (const [x, y, r] of pts) paint(x, y, r, 1);
-    } else if (name === "tokyo") {
-      const pts = [
-        [256, 192, 14], // Central hub
-        [196, 118, 8], [312, 122, 8], [358, 196, 9],
-        [314, 268, 8], [220, 290, 9], [148, 224, 8],
-        [136, 138, 7], [256, 78, 7], [408, 142, 7],
-        [406, 266, 7], [108, 304, 7],
-      ];
-      for (const [x, y, r] of pts) paint(x, y, r, 1);
-    } else if (name === "ring") {
-      const n = 8;
-      for (let i = 0; i < n; i++) {
-        const a = (i / n) * Math.PI * 2;
-        paint(Math.round(W * 0.5 + Math.cos(a) * 145), Math.round(H * 0.5 + Math.sin(a) * 125), 9, 1);
-      }
-      paint(W >> 1, H >> 1, 10, 1);
+  function linePaint(x0, y0, x1, y1, r, kind) {
+    const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) / 4;
+    for (let i = 0; i <= steps; i++) {
+      const t = steps === 0 ? 0 : i / steps;
+      paintKind(Math.round(x0 + (x1 - x0) * t), Math.round(y0 + (y1 - y0) * t), r, kind);
     }
   }
 
-  function resetSim() {
+  function loadPuzzle(idx) {
+    puzzleIdx = idx % PUZZLES.length;
+    const p = PUZZLES[puzzleIdx];
     seed = (seed + 7919) >>> 0;
-    ex.physarum_init(pAgents, nAgentsF32, pTrail, PIX, pFood, PIX, W, H, seed);
-    applyPreset(preset);
+    ex.reset_sim(pAgents, nAgentsF32, pTrail, PIX, pSalt, PIX, pFood, PIX, W, H, seed);
+    bPuzzle.textContent = "Puzzle ▸ " + p.label;
+    goalText.textContent = p.goal;
+
+    if (p.id === 0) {
+      const pts = [[235, 62, 10], [192, 146, 11], [152, 190, 13], [305, 148, 11], [182, 272, 12], [118, 326, 9], [412, 122, 9]];
+      for (const [x, y, r] of pts) paintKind(x, y, r, 1);
+      badge.className = "badge";
+      badge.textContent = "SANDBOX";
+    } else if (p.id === 1) {
+      for (const [x, y] of [[128, 96], [384, 96], [128, 288], [384, 288]]) paintKind(x, y, 12, 1);
+    } else if (p.id === 2) {
+      paintKind(88, 192, 14, 1);
+      paintKind(424, 192, 14, 1);
+      linePaint(200, 40, 200, 250, 10, 3);
+      linePaint(316, 135, 316, 344, 10, 3);
+    } else if (p.id === 3) {
+      paintKind(96, 192, 13, 1);
+      paintKind(416, 192, 13, 1);
+      linePaint(160, 192, 352, 192, 12, 2);
+      linePaint(140, 146, 256, 134, 8, 1);
+      linePaint(256, 134, 372, 146, 8, 1);
+    } else if (p.id === 4) {
+      paintKind(96, 192, 14, 1);
+      paintKind(408, 96, 13, 1);
+      paintKind(408, 288, 13, 1);
+      paintKind(270, 192, 20, 3);
+    }
   }
 
   function setBrush(k) {
     brush = k;
-    brushFoodBtn.classList.toggle("active", k === 1);
-    brushWallBtn.classList.toggle("active", k === 2);
-    brushEraseBtn.classList.toggle("active", k === 0);
+    bFeed.className = k === 1 ? "active-feed" : "";
+    bSalt.className = k === 3 ? "active-salt" : "";
+    bWall.className = k === 2 ? "active-wall" : "";
   }
 
-  let drawing = false;
-  let activeKind = 1;
-  function pointerPos(ev) {
-    const rect = canvas.getBoundingClientRect();
-    return [
-      Math.round(((ev.clientX - rect.left) / rect.width) * W),
-      Math.round(((ev.clientY - rect.top) / rect.height) * H),
-    ];
+  let drawing = false, activeKind = 1;
+  function pos(ev) {
+    const r = canvas.getBoundingClientRect();
+    return [Math.round(((ev.clientX - r.left) / r.width) * W), Math.round(((ev.clientY - r.top) / r.height) * H)];
   }
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   canvas.addEventListener("pointerdown", (e) => {
     drawing = true;
-    activeKind = e.button === 2 ? 2 : brush;
-    const [x, y] = pointerPos(e);
-    paint(x, y, activeKind === 2 ? 12 : 9, activeKind);
+    activeKind = e.button === 2 ? 3 : brush;
+    const [x, y] = pos(e);
+    paintKind(x, y, activeKind === 2 ? 12 : 9, activeKind);
   });
   canvas.addEventListener("pointermove", (e) => {
     if (!drawing) return;
-    const [x, y] = pointerPos(e);
-    paint(x, y, activeKind === 2 ? 12 : 8, activeKind);
+    const [x, y] = pos(e);
+    paintKind(x, y, activeKind === 2 ? 12 : 8, activeKind);
   });
   window.addEventListener("pointerup", () => { drawing = false; });
 
-  presetBtns.forEach((b) => {
-    b.addEventListener("click", () => {
-      preset = b.dataset.preset;
-      resetSim();
-    });
-  });
+  bFeed.addEventListener("click", () => setBrush(1));
+  bSalt.addEventListener("click", () => setBrush(3));
+  bWall.addEventListener("click", () => setBrush(2));
+  bPuzzle.addEventListener("click", () => loadPuzzle(puzzleIdx + 1));
+  bReset.addEventListener("click", () => loadPuzzle(puzzleIdx));
   paletteSel.addEventListener("change", () => { palette = parseInt(paletteSel.value, 10) || 0; });
-  agentsSel.addEventListener("change", () => { allocBuffers(parseInt(agentsSel.value, 10) || 50000); });
-  brushFoodBtn.addEventListener("click", () => setBrush(1));
-  brushWallBtn.addEventListener("click", () => setBrush(2));
-  brushEraseBtn.addEventListener("click", () => setBrush(0));
-  btnReset.addEventListener("click", resetSim);
-  btnPause.addEventListener("click", () => {
-    paused = !paused;
-    btnPause.textContent = paused ? "Resume" : "Pause";
-    btnPause.classList.toggle("active", paused);
-  });
+  agentsSel.addEventListener("change", () => allocBuffers(parseInt(agentsSel.value, 10) || 50000));
 
-  let frames = 0;
-  let lastFpsAt = performance.now();
-  let fps = 0;
-
+  let frames = 0, lastAt = performance.now();
   function frame(now) {
-    if (!paused && ex) {
+    if (ex) {
       seed = (seed + 1) >>> 0;
-      ex.physarum_step(pAgents, nAgentsF32, pTrail, PIX, pScratch, PIX, pFood, PIX, pPixels, nPixelsU8, W, H, palette >>> 0, seed);
-      const view = new Uint8ClampedArray(mem.buffer, pPixels, nPixelsU8);
+      ex.physarum_step(pAgents, nAgentsF32, pTrail, PIX, pScratch, PIX, pSalt, PIX, pFood, PIX, pPixels, nPixelsU8, W, H, palette >>> 0, seed);
       if (!imgData) imgData = ctx.createImageData(W, H);
-      imgData.data.set(view);
+      imgData.data.set(new Uint8ClampedArray(mem.buffer, pPixels, nPixelsU8));
       ctx.putImageData(imgData, 0, 0);
     }
     frames++;
-    if (now - lastFpsAt >= 500) {
-      fps = Math.round((frames * 1000) / (now - lastFpsAt));
+    if (now - lastAt >= 500) {
+      const fps = Math.round((frames * 1000) / (now - lastAt));
       frames = 0;
-      lastFpsAt = now;
+      lastAt = now;
       hud.textContent = `${fps} FPS · ${(agentCount / 1000).toFixed(0)}K agents · ${(wasmBytes / 1024).toFixed(1)} KB .wasm · ${importCount} host imports`;
+      const pid = PUZZLES[puzzleIdx].id;
+      if (pid > 0) {
+        const pct = ex.puzzle_progress(pTrail, PIX, W, H, pid) >>> 0;
+        const solved = (ex.puzzle_solved(pTrail, PIX, W, H, pid) >>> 0) === 1;
+        badge.className = solved ? "badge solved" : "badge";
+        badge.textContent = solved ? `SOLVED! (${pct}%)` : `${pct}%`;
+      }
     }
     requestAnimationFrame(frame);
   }
 
   async function boot() {
-    const resp = await fetch("physarum.wasm");
-    const bytes = await resp.arrayBuffer();
+    const bytes = await (await fetch("physarum.wasm")).arrayBuffer();
     wasmBytes = bytes.byteLength;
     const mod = await WebAssembly.compile(bytes);
     importCount = WebAssembly.Module.imports(mod).length;
@@ -183,11 +171,8 @@
     mem = ex.memory;
     if (typeof ex.__wasm_call_ctors === "function") ex.__wasm_call_ctors();
     allocBuffers(agentCount);
-    hud.textContent = `Booted · ${(agentCount / 1000).toFixed(0)}K agents · ${(wasmBytes / 1024).toFixed(1)} KB .wasm · ${importCount} host imports`;
     requestAnimationFrame(frame);
   }
 
-  boot().catch((err) => {
-    hud.textContent = "Wasm load failed: " + String(err);
-  });
+  boot().catch((err) => { hud.textContent = "Wasm load failed: " + String(err); });
 })();

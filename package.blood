@@ -1,4 +1,16 @@
 Package {
     name: "blood_physarum",
-    ffi: Ffi { symbols: ["physarum_init", "physarum_paint", "physarum_step"] },
+    ffi: Ffi {
+        symbols: [
+            "physarum_init",
+            "physarum_paint",
+            "physarum_step",
+            "add_food",
+            "add_salt",
+            "add_wall",
+            "reset_sim",
+            "puzzle_progress",
+            "puzzle_solved",
+        ],
+    },
 }

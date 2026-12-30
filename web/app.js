@@ -288,8 +288,8 @@
       }
       const pid = PUZZLES[puzzleIdx].id;
       if (pid > 0 && !levelSolved) {
-        const pct = ex.puzzle_progress(pTrail, PIX, W, H, pid) >>> 0;
-        const solved = (ex.puzzle_solved(pTrail, PIX, pMeta, META_U32, W, H, pid) >>> 0) === 1;
+        const pct = ex.puzzle_progress(pTrail, PIX, pFood, PIX, W, H, pid) >>> 0;
+        const solved = (ex.puzzle_solved(pTrail, PIX, pFood, PIX, pMeta, META_U32, W, H, pid) >>> 0) === 1;
         barFill.style.width = `${pct}%`;
         pctText.textContent = `${pct}%`;
         if (solved) {

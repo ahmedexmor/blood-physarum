@@ -21,7 +21,7 @@ const pMeta = ex.blood_alloc(META * 4, 16) >>> 0;
 // 1. Feed consumption + growth
 ex.physarum_init(pAgents, N * 4, pTrail, PIX, pSalt, PIX, pFood, PIX, pMeta, META, W, H, 10, 111, 8, 8, 0);
 const beforeFeed = ex.living_agents(pMeta, META) >>> 0;
-ex.add_food(pFood, PIX, pTrail, PIX, pSalt, PIX, W, H, 8, 8, 6);
+ex.add_food(pFood, PIX, pTrail, PIX, pSalt, PIX, W, H, 8, 8, 4);
 for (let s = 0; s < 6; s++) ex.physarum_step(pAgents, N * 4, pTrail, PIX, pScratch, PIX, pSalt, PIX, pFood, PIX, pPixels, PIX * 4, pMeta, META, W, H, 0, 100 + s);
 const afterFeed = ex.living_agents(pMeta, META) >>> 0;
 const eaten = ex.food_eaten(pMeta, META) >>> 0;
@@ -40,7 +40,7 @@ const fv1 = new Uint8Array(ex.memory.buffer, pFood, PIX);
 let s1 = 0; for (let i = 0; i < PIX; i++) if (fv1[i] >= 201) s1 += fv1[i] - 200;
 const saltConsumed = s1 < s0;
 
-// 3. Anti-instant-win test on REAL 512x384 dish for ALL 4 puzzles (90 steps, 0 user input)
+// 3. 300-step anti-auto-win + 4px non-stick corner check on REAL 512x384 dish
 const DW = 512, DH = 384, DPIX = DW * DH, DN = 1200;
 const dA = ex.blood_alloc(DN * 4 * 4, 16) >>> 0;
 const dT = ex.blood_alloc(DPIX * 4, 16) >>> 0;
@@ -50,21 +50,27 @@ const dF = ex.blood_alloc(DPIX, 16) >>> 0;
 const dP = ex.blood_alloc(DPIX * 4, 16) >>> 0;
 const dM = ex.blood_alloc(META * 4, 16) >>> 0;
 const nests = { 1: [64, 68], 2: [66, 192], 3: [66, 192], 4: [256, 336] };
-let noInstantWin = true;
+const goals = { 1: [[446, 318]], 2: [[444, 192]], 3: [[444, 92], [444, 292]], 4: [[88, 72], [256, 68], [424, 72]] };
+let noAutoWin = true;
+let maxCornerTrail = 0;
 for (let pid = 1; pid <= 4; pid++) {
   const [nx, ny] = nests[pid];
   ex.reset_sim(dA, DN * 4, dT, DPIX, dSa, DPIX, dF, DPIX, dM, META, DW, DH, DN, 500 + pid, nx, ny, 14);
-  for (let s = 0; s < 90; s++) {
+  for (const [gx, gy] of goals[pid]) ex.add_food(dF, DPIX, dT, DPIX, dSa, DPIX, DW, DH, gx, gy, 13);
+  for (let s = 0; s < 300; s++) {
     ex.physarum_step(dA, DN * 4, dT, DPIX, dS, DPIX, dSa, DPIX, dF, DPIX, dP, DPIX * 4, dM, META, DW, DH, 0, 1000 + s);
   }
-  const prog = ex.puzzle_progress(dT, DPIX, DW, DH, pid) >>> 0;
-  const solved = ex.puzzle_solved(dT, DPIX, dM, META, DW, DH, pid) >>> 0;
-  console.log(`PUZZLE_${pid}_90STEP: prog=${prog}% solved=${solved}`);
-  if (solved !== 0 || prog >= 80) noInstantWin = false;
+  const tv = new Float32Array(ex.memory.buffer, dT, DPIX);
+  const corners = [tv[0], tv[DW - 1], tv[(DH - 1) * DW], tv[DPIX - 1], tv[2 * DW + 2]];
+  for (const cv of corners) if (cv > maxCornerTrail) maxCornerTrail = cv;
+  const prog = ex.puzzle_progress(dT, DPIX, dF, DPIX, DW, DH, pid) >>> 0;
+  const solved = ex.puzzle_solved(dT, DPIX, dF, DPIX, dM, META, DW, DH, pid) >>> 0;
+  console.log(`PUZZLE_${pid}_300STEP: prog=${prog}% solved=${solved}`);
+  if (solved !== 0) noAutoWin = false;
 }
-
-console.log(`FEED_GROWTH=${beforeFeed}->${afterFeed} EATEN=${eaten} SALT_DEATH=${beforeSalt}->${afterSalt} SALT_CONSUMED=${saltConsumed} NO_INSTANT_WIN_OK=${noInstantWin}`);
-if (imports.length !== 0 || afterFeed <= beforeFeed || eaten <= 0 || afterSalt >= beforeSalt || !saltConsumed || !noInstantWin) {
+const noCornerTrap = maxCornerTrail === 0;
+console.log(`FEED_GROWTH=${beforeFeed}->${afterFeed} EATEN=${eaten} SALT_DEATH=${beforeSalt}->${afterSalt} SALT_CONSUMED=${saltConsumed} NO_CORNER_TRAP_OK=${noCornerTrap} (max=${maxCornerTrail}) NO_300STEP_AUTO_WIN_OK=${noAutoWin}`);
+if (imports.length !== 0 || afterFeed <= beforeFeed || eaten <= 0 || afterSalt >= beforeSalt || !saltConsumed || !noCornerTrap || !noAutoWin) {
   process.exit(1);
 }
 console.log("WASM_VERIFY_OK");

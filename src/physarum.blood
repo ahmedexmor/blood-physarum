@@ -42,8 +42,8 @@ priv fn sense_at(trail: [f32], salt: [f32], food: [u8], width: u32, height: u32,
     let hf = height.to_f32()
     let x = fx
     let y = fy
-    // Strict box boundary: sensors looking outside see wall repulsion (no wrap-around!)
-    if x < 1.0 || x >= wf - 1.0 || y < 1.0 || y >= hf - 1.0 {
+    // 4px non-stick glass dish rim: sensors near edges see wall repulsion
+    if x < 4.0 || x >= wf - 4.0 || y < 4.0 || y >= hf - 4.0 {
         return -6.0
     }
     let ix = x.to_u64()
@@ -408,29 +408,43 @@ pub fn physarum_step(
         let nx = px + fast_cos(ang) * step_len * spd
         let ny = py + fast_sin(ang) * step_len * spd
         let hit_border = false
-        if nx < 1.0 {
-            nx = 1.0
+        if nx < 4.0 {
+            nx = 4.0
             hit_border = true
-        } else if nx > wf - 2.0 {
-            nx = wf - 2.0
+        } else if nx > wf - 5.0 {
+            nx = wf - 5.0
             hit_border = true
         }
-        if ny < 1.0 {
-            ny = 1.0
+        if ny < 4.0 {
+            ny = 4.0
             hit_border = true
-        } else if ny > hf - 2.0 {
-            ny = hf - 2.0
+        } else if ny > hf - 5.0 {
+            ny = hf - 5.0
             hit_border = true
         }
         if hit_border {
-            // Reflect heading cleanly inward off all 4 box edges
-            ang = ang + 3.1415927 + (rv - 0.5) * 0.9
+            // Bounce inward toward center with +/- 0.5 rad organic scatter (no corner lines!)
+            let to_cx = wf * 0.5 - nx
+            let to_cy = hf * 0.5 - ny
+            // Simple quadrant-free inward angle: bias toward dish interior
+            let base_in: f32 = 0.0
+            if to_cx >= 0.0 && to_cy >= 0.0 {
+                base_in = 0.78539816
+            } else if to_cx < 0.0 && to_cy >= 0.0 {
+                base_in = 2.3561945
+            } else if to_cx < 0.0 && to_cy < 0.0 {
+                base_in = -2.3561945
+            } else {
+                base_in = -0.78539816
+            }
+            ang = base_in + (rv - 0.5) * 1.0
         }
 
         let ix = nx.to_u64()
         let iy = ny.to_u64()
         if ix < w && iy < h {
             let pidx = iy * w + ix
+            let on_rim = hit_border || ix < 4u64 || ix >= w - 4u64 || iy < 4u64 || iy >= h - 4u64
             let cell = food[pidx]
             if cell >= 201u8 || salt[pidx] > 0.52 {
                 // Concentrated Salt kills the agent and is visibly consumed/neutralized!
@@ -452,7 +466,7 @@ pub fn physarum_step(
                 ang = ang + 3.1415927 + (rv - 0.5) * 1.15
                 nx = px
                 ny = py
-            } else {
+            } else if !on_rim {
                 let tv = trail[pidx] + deposit
                 if tv > 1.8 { tv = 1.8 }
                 trail[pidx] = tv
@@ -486,28 +500,33 @@ pub fn physarum_step(
         meta[3u64] = spawn_cur.to_u32()
     }
 
-    // Diffuse + decay pheromone trail
+    // Diffuse + decay pheromone trail (zero trail on 4px non-stick glass rim!)
     let decay: f32 = 0.905
     let inv9: f32 = 0.11111111
-    for y in 1..(h - 1u64) {
+    for y in 0..h {
         let row = y * w
-        let ru = row - w
-        let rd = row + w
-        for x in 1..(w - 1u64) {
+        let rim_y = y < 4u64 || y >= h - 4u64
+        for x in 0..w {
             let idx = row + x
-            let cell = food[idx]
-            if cell >= 200u8 {
+            if rim_y || x < 4u64 || x >= w - 4u64 {
                 scratch[idx] = 0.0
             } else {
-                let sum = trail[ru + x - 1u64] + trail[ru + x] + trail[ru + x + 1u64]
-                    + trail[row + x - 1u64] + trail[idx] + trail[row + x + 1u64]
-                    + trail[rd + x - 1u64] + trail[rd + x] + trail[rd + x + 1u64]
-                let v = sum * inv9 * decay
-                if cell >= 1u8 && cell <= 100u8 {
-                    let fv = 0.45 + (cell.to_f32() / 100.0) * 0.90
-                    if fv > v { v = fv }
+                let ru = row - w
+                let rd = row + w
+                let cell = food[idx]
+                if cell >= 200u8 {
+                    scratch[idx] = 0.0
+                } else {
+                    let sum = trail[ru + x - 1u64] + trail[ru + x] + trail[ru + x + 1u64]
+                        + trail[row + x - 1u64] + trail[idx] + trail[row + x + 1u64]
+                        + trail[rd + x - 1u64] + trail[rd + x] + trail[rd + x + 1u64]
+                    let v = sum * inv9 * decay
+                    if cell >= 1u8 && cell <= 100u8 {
+                        let fv = 0.45 + (cell.to_f32() / 100.0) * 0.90
+                        if fv > v { v = fv }
+                    }
+                    scratch[idx] = v
                 }
-                scratch[idx] = v
             }
         }
     }

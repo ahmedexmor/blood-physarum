@@ -278,8 +278,8 @@
   paletteSel.addEventListener("change", () => { palette = parseInt(paletteSel.value, 10) || 0; });
   agentsSel.addEventListener("change", () => allocBuffers(parseInt(agentsSel.value, 10) || 50000));
   speedInput.addEventListener("input", () => {
-    simSpeed = Math.max(0.25, Math.min(4.0, parseFloat(speedInput.value) || 1.0));
-    speedVal.textContent = `${simSpeed.toFixed(simSpeed % 0.5 === 0 ? 1 : 2)}×`;
+    simSpeed = Math.max(0.10, Math.min(1.0, parseFloat(speedInput.value) || 1.0));
+    speedVal.textContent = simSpeed >= 1.0 ? "1.0×" : `${simSpeed.toFixed(2)}×`;
   });
   window.addEventListener("keydown", (e) => {
     if (e.key === "1") setBrush(1);
@@ -294,7 +294,7 @@
     if (ex) {
       speedAccum += simSpeed;
       let steps = Math.floor(speedAccum);
-      if (steps > 4) steps = 4;
+      if (steps > 1) steps = 1;
       speedAccum -= steps;
       for (let i = 0; i < steps; i++) {
         seed = (seed + 1) >>> 0;

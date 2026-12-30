@@ -39,7 +39,16 @@ for (let s = 0; s < 5; s++) {
 const afterSalt = ex.living_agents(pMeta, 4) >>> 0;
 
 console.log(`FEED_GROWTH=${beforeFeed}->${afterFeed} EATEN=${eaten} FOOD0=${foodBefore} SALT_DEATH=${beforeSalt}->${afterSalt}`);
-if (imports.length !== 0 || afterFeed <= beforeFeed || eaten <= 0 || afterSalt >= beforeSalt) {
+// 3. Verify strict reflecting box boundaries (zero wrap-around)
+ex.physarum_init(pAgents, N * 4, pTrail, PIX, pSalt, PIX, pFood, PIX, pMeta, 4, W, H, 16, 333);
+const agView = new Float32Array(ex.memory.buffer, pAgents, N * 4);
+agView[0] = 0.0; agView[1] = 8.0; agView[2] = Math.PI; agView[3] = 1.0;
+ex.physarum_step(pAgents, N * 4, pTrail, PIX, pScratch, PIX, pSalt, PIX, pFood, PIX, pPixels, PIX * 4, pMeta, 4, W, H, 0, 301);
+const bx = new Float32Array(ex.memory.buffer, pAgents, 4)[0];
+const by = new Float32Array(ex.memory.buffer, pAgents, 4)[1];
+const inBounds = bx >= 1.0 && bx <= W - 2.0 && by >= 1.0 && by <= H - 2.0;
+console.log(`BOUNDS_OK=${inBounds} BX=${bx.toFixed(2)} BY=${by.toFixed(2)}`);
+if (imports.length !== 0 || afterFeed <= beforeFeed || eaten <= 0 || afterSalt >= beforeSalt || !inBounds) {
   process.exit(1);
 }
 console.log("WASM_VERIFY_OK");

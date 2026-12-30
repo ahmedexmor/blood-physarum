@@ -42,10 +42,10 @@ priv fn sense_at(trail: [f32], salt: [f32], food: [u8], width: u32, height: u32,
     let hf = height.to_f32()
     let x = fx
     let y = fy
-    if x < 0.0 { x = x + wf }
-    if x >= wf { x = x - wf }
-    if y < 0.0 { y = y + hf }
-    if y >= hf { y = y - hf }
+    // Strict box boundary: sensors looking outside see wall repulsion (no wrap-around!)
+    if x < 1.0 || x >= wf - 1.0 || y < 1.0 || y >= hf - 1.0 {
+        return -6.0
+    }
     let ix = x.to_u64()
     let iy = y.to_u64()
     if ix >= width.to_u64() { ix = 0u64 }
@@ -347,10 +347,25 @@ pub fn physarum_step(
 
         let nx = px + fast_cos(ang) * step_len * spd
         let ny = py + fast_sin(ang) * step_len * spd
-        if nx < 0.0 { nx = nx + wf }
-        if nx >= wf { nx = nx - wf }
-        if ny < 0.0 { ny = ny + hf }
-        if ny >= hf { ny = ny - hf }
+        let hit_border = false
+        if nx < 1.0 {
+            nx = 1.0
+            hit_border = true
+        } else if nx > wf - 2.0 {
+            nx = wf - 2.0
+            hit_border = true
+        }
+        if ny < 1.0 {
+            ny = 1.0
+            hit_border = true
+        } else if ny > hf - 2.0 {
+            ny = hf - 2.0
+            hit_border = true
+        }
+        if hit_border {
+            // Reflect heading cleanly inward off all 4 box edges
+            ang = ang + 3.1415927 + (rv - 0.5) * 0.9
+        }
 
         let ix = nx.to_u64()
         let iy = ny.to_u64()

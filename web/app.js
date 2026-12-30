@@ -40,7 +40,7 @@
   let levelSolved = false, extinctPlayed = false, lastMold = 0;
   const solvedIds = new Set();
   let seed = ((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0) || 133742;
-  let pAgents = 0, pTrail = 0, pScratch = 0, pSalt = 0, pFood = 0, pPixels = 0, pMeta = 0;
+  let pAgents = 0, pTrail = 0, pScratch = 0, pScent = 0, pSalt = 0, pFood = 0, pPixels = 0, pMeta = 0;
   let nAgentsF32 = 0, nPixelsU8 = PIX * 4, imgData = null;
 
   let curX = -100, curY = -100, curInside = false, drawing = false, activeKind = 1;
@@ -76,6 +76,7 @@
     if (pAgents) ex.blood_free(pAgents, nAgentsF32 * 4);
     if (pTrail) ex.blood_free(pTrail, PIX * 4);
     if (pScratch) ex.blood_free(pScratch, PIX * 4);
+    if (pScent) ex.blood_free(pScent, PIX * 4);
     if (pSalt) ex.blood_free(pSalt, PIX * 4);
     if (pFood) ex.blood_free(pFood, PIX);
     if (pPixels) ex.blood_free(pPixels, nPixelsU8);
@@ -85,6 +86,7 @@
     pAgents = ex.blood_alloc(nAgentsF32 * 4, 16) >>> 0;
     pTrail = ex.blood_alloc(PIX * 4, 16) >>> 0;
     pScratch = ex.blood_alloc(PIX * 4, 16) >>> 0;
+    pScent = ex.blood_alloc(PIX * 4, 16) >>> 0;
     pSalt = ex.blood_alloc(PIX * 4, 16) >>> 0;
     pFood = ex.blood_alloc(PIX, 16) >>> 0;
     pPixels = ex.blood_alloc(nPixelsU8, 16) >>> 0;
@@ -130,7 +132,7 @@
     else if (p.id === 2) { nx = 66; ny = 192; nr = 14; }
     else if (p.id === 3) { nx = 66; ny = 192; nr = 14; }
     else if (p.id === 4) { nx = 256; ny = 336; nr = 14; }
-    ex.reset_sim(pAgents, nAgentsF32, pTrail, PIX, pSalt, PIX, pFood, PIX, pMeta, META_U32, W, H, startAlive, freshSeed(), nx, ny, nr);
+    ex.reset_sim(pAgents, nAgentsF32, pTrail, PIX, pScent, PIX, pSalt, PIX, pFood, PIX, pMeta, META_U32, W, H, startAlive, freshSeed(), nx, ny, nr);
 
     if (p.id === 0) {
       for (const [x, y, r] of [[235, 62, 10], [192, 146, 11], [152, 190, 13], [305, 148, 11], [182, 272, 12], [118, 326, 9], [412, 122, 9]]) paintKind(x, y, r, 1);
@@ -262,7 +264,7 @@
   function frame(now) {
     if (ex) {
       seed = (seed + 1) >>> 0;
-      ex.physarum_step(pAgents, nAgentsF32, pTrail, PIX, pScratch, PIX, pSalt, PIX, pFood, PIX, pPixels, nPixelsU8, pMeta, META_U32, W, H, palette >>> 0, seed);
+      ex.physarum_step(pAgents, nAgentsF32, pTrail, PIX, pScratch, PIX, pScent, PIX, pSalt, PIX, pFood, PIX, pPixels, nPixelsU8, pMeta, META_U32, W, H, palette >>> 0, seed);
       if (!imgData) imgData = ctx.createImageData(W, H);
       imgData.data.set(new Uint8ClampedArray(mem.buffer, pPixels, nPixelsU8));
       ctx.putImageData(imgData, 0, 0);

@@ -129,14 +129,15 @@ test "non-stick rim and goal-eating gate work cleanly" {
     let agents: Vec<f32> = Vec.filled(64u64, 0.0)
     let trail: Vec<f32> = Vec.filled(256u64, 0.0)
     let scratch: Vec<f32> = Vec.filled(256u64, 0.0)
+    let scent: Vec<f32> = Vec.filled(256u64, 0.0)
     let salt: Vec<f32> = Vec.filled(256u64, 0.0)
     let food: Vec<u8> = Vec.filled(256u64, 0u8)
     let pixels: Vec<u8> = Vec.filled(1024u64, 0u8)
     let meta: Vec<u32> = Vec.filled(6u64, 0u32)
 
-    let n = physarum_init(mut agents.items.slice_mut(0u64, 64u64), mut trail.items.slice_mut(0u64, 256u64), mut salt.items.slice_mut(0u64, 256u64), mut food.items.slice_mut(0u64, 256u64), mut meta.items.slice_mut(0u64, 6u64), 16u32, 16u32, 8u32, 42u32, 8.0, 8.0, 2.0)
+    let n = physarum_init(mut agents.items.slice_mut(0u64, 64u64), mut trail.items.slice_mut(0u64, 256u64), mut scent.items.slice_mut(0u64, 256u64), mut salt.items.slice_mut(0u64, 256u64), mut food.items.slice_mut(0u64, 256u64), mut meta.items.slice_mut(0u64, 6u64), 16u32, 16u32, 8u32, 42u32, 8.0, 8.0, 2.0)
     assert n == 8u32
-    physarum_step(mut agents.items.slice_mut(0u64, 64u64), mut trail.items.slice_mut(0u64, 256u64), mut scratch.items.slice_mut(0u64, 256u64), mut salt.items.slice_mut(0u64, 256u64), mut food.items.slice_mut(0u64, 256u64), mut pixels.items.slice_mut(0u64, 1024u64), mut meta.items.slice_mut(0u64, 6u64), 16u32, 16u32, 0u32, 99u32)
+    physarum_step(mut agents.items.slice_mut(0u64, 64u64), mut trail.items.slice_mut(0u64, 256u64), mut scratch.items.slice_mut(0u64, 256u64), mut scent.items.slice_mut(0u64, 256u64), mut salt.items.slice_mut(0u64, 256u64), mut food.items.slice_mut(0u64, 256u64), mut pixels.items.slice_mut(0u64, 1024u64), mut meta.items.slice_mut(0u64, 6u64), 16u32, 16u32, 0u32, 99u32)
     assert trail[0u64] == 0.0
     assert puzzle_solved(trail.view_of(), food.view_of(), mut meta.items.slice_mut(0u64, 6u64), 16u32, 16u32, 1u32) == 0u32
 }

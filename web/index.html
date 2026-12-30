@@ -8,33 +8,8 @@
 </head>
 <body>
   <div class="app">
-    <aside class="rail" aria-label="Controls and levels">
-      <div class="brand">
-        <h1>blood-physarum</h1>
-        <span id="techBadge" class="micro-badge">Wasm · 0 imp</span>
-      </div>
-
-      <div class="rail-sec">
-        <div class="rail-label">LEVELS</div>
-        <nav id="levelList" class="level-list"></nav>
-      </div>
-
-      <div class="rail-sec biomass">
-        <div class="rail-row">
-          <span class="rail-label">BIOMASS</span>
-          <strong id="moldVal">12.0K / 80K</strong>
-        </div>
-        <div class="bio-track"><div id="bioFill" class="bio-fill"></div></div>
-        <div class="rail-row eaten-row">
-          <span class="rail-label">EATEN</span>
-          <strong id="eatenVal">0</strong>
-        </div>
-      </div>
-
-      <div class="rail-foot">
-        <span id="fpsVal" class="fps-readout">-- FPS</span>
-        <span id="lvlBadge" class="lvl-pill">SANDBOX</span>
-      </div>
+    <aside class="rail" aria-label="Levels">
+      <nav id="levelList" class="level-list"></nav>
     </aside>
 
     <main class="workspace">
@@ -42,45 +17,70 @@
         <canvas id="c" width="512" height="384"></canvas>
         <canvas id="cur" width="512" height="384"></canvas>
 
-        <div id="goalPill" class="goal-pill hidden">
-          <span id="goalText"></span>
-          <div class="goal-bar"><div id="barFill" class="bar-fill"></div></div>
-          <strong id="pctText">0%</strong>
+        <div class="hud-top">
+          <div class="hud-meter bio-meter" title="Biomass">
+            <svg viewBox="0 0 24 24" class="ico-sm"><path fill="currentColor" d="M12 3a6 6 0 0 0-4 10.5c1.1 1 2 2.5 2 4v1.5h4V17.5c0-1.5.9-3 2-4A6 6 0 0 0 12 3Z"/></svg>
+            <div class="meter-track"><div id="bioFill" class="meter-fill amber"></div></div>
+            <strong id="moldVal">12K</strong>
+          </div>
+
+          <div id="goalMeter" class="hud-meter goal-meter hidden" title="Goal">
+            <svg viewBox="0 0 24 24" class="ico-sm"><path fill="currentColor" d="M5 3h2v18H5V3Zm3 1h11l-2.5 4.5L19 13H8V4Z"/></svg>
+            <div class="meter-track"><div id="barFill" class="meter-fill emerald"></div></div>
+            <strong id="pctText">0%</strong>
+          </div>
+
+          <span id="techBadge" class="size-pill">12KB</span>
         </div>
 
         <div id="victory" class="overlay">
-          <h2>LEVEL COMPLETE</h2>
+          <h2>CLEAR!</h2>
           <div class="overlay-btns">
-            <button type="button" id="vReplay" class="btn-win">REPLAY [R]</button>
-            <button type="button" id="vNext" class="btn-next btn-win">NEXT [N]</button>
+            <button type="button" id="vReplay" class="btn-big" aria-label="Replay">↺</button>
+            <button type="button" id="vNext" class="btn-big btn-next">NEXT ▸</button>
           </div>
         </div>
         <div id="extinct" class="overlay">
-          <h2>COLONY EXTINCT</h2>
+          <h2>EMPTY</h2>
           <div class="overlay-btns">
-            <button type="button" id="eRetry" class="btn-next btn-win">RETRY [R]</button>
+            <button type="button" id="eRetry" class="btn-big btn-next">↺</button>
           </div>
         </div>
       </div>
 
       <footer class="dock">
-        <button type="button" id="bFeed" class="tool btn-feed active"><span class="hk">1</span>Feed</button>
-        <button type="button" id="bSalt" class="tool btn-salt"><span class="hk">2</span>Salt</button>
-        <button type="button" id="bWall" class="tool btn-wall"><span class="hk">3</span>Wall</button>
-        <span class="sep"></span>
-        <label class="speed-ctl" for="speed">
-          <span>Speed</span>
+        <div class="tool-grp">
+          <button type="button" id="bFeed" class="gbtn btn-feed active" title="Feed [1]" aria-label="Feed">
+            <span class="hk">1</span>
+            <svg viewBox="0 0 24 24" class="ico"><path fill="currentColor" d="M12 2.5C8.5 7.2 6 10.6 6 14a6 6 0 0 0 12 0c0-3.4-2.5-6.8-6-11.5Zm0 15.5a3.5 3.5 0 0 1-3.5-3.5c0-.6.1-1.2.4-1.8.3.9 1.2 1.8 2.6 2.1.6.1 1 .7.9 1.3-.1.6-.2 1.3-.4 1.9Z"/></svg>
+          </button>
+          <button type="button" id="bSalt" class="gbtn btn-salt" title="Salt [2]" aria-label="Salt">
+            <span class="hk">2</span>
+            <svg viewBox="0 0 24 24" class="ico"><path fill="currentColor" d="M8 3h8a2 2 0 0 1 2 2v2H6V5a2 2 0 0 1 2-2Zm-1.5 6h11l1.2 10a2 2 0 0 1-2 2H7.3a2 2 0 0 1-2-2L6.5 9ZM10 12a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm4 1a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm-2 3a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z"/></svg>
+          </button>
+          <button type="button" id="bWall" class="gbtn btn-wall" title="Wall [3]" aria-label="Wall">
+            <span class="hk">3</span>
+            <svg viewBox="0 0 24 24" class="ico"><path fill="currentColor" d="M3 5h18v4H3V5Zm0 5h8v4H3v-4Zm10 0h8v4h-8v-4ZM3 15h18v4H3v-4Z"/></svg>
+          </button>
+        </div>
+
+        <label class="speed-box" for="speed" title="Speed">
           <input id="speed" type="range" min="0.10" max="1.0" step="0.05" value="1.0">
           <strong id="speedVal">1.0×</strong>
         </label>
-        <span class="sep"></span>
-        <select id="palette" aria-label="Palette">
-          <option value="0">Amber Gold</option>
-          <option value="1">Vellum Ink</option>
-          <option value="2">Copper Lapis</option>
-        </select>
-        <button type="button" id="bMute" class="tool">SFX</button>
-        <button type="button" id="bReset" class="tool"><span class="hk">R</span>Reset</button>
+
+        <div class="util-grp">
+          <button type="button" id="bPalette" class="ubtn" title="Palette" aria-label="Palette">
+            <span id="palDot" class="pal-dot"></span>
+          </button>
+          <button type="button" id="bMute" class="ubtn" title="Sound" aria-label="Sound">
+            <svg id="icoOn" viewBox="0 0 24 24" class="ico"><path fill="currentColor" d="M4 9v6h4l5 4V5L8 9H4Zm11.5 3a4.5 4.5 0 0 0-2-3.7v7.4a4.5 4.5 0 0 0 2-3.7Zm2.5 0a7 7 0 0 1-3.5 6.1v-2.1a5 5 0 0 0 0-8V5.9A7 7 0 0 1 18 12Z"/></svg>
+            <svg id="icoOff" viewBox="0 0 24 24" class="ico hidden"><path fill="currentColor" d="M4 9v6h4l5 4V5L8 9H4Zm12.7 3 2.8 2.8-1.4 1.4-2.8-2.8-2.8 2.8-1.4-1.4 2.8-2.8-2.8-2.8 1.4-1.4 2.8 2.8 2.8-2.8 1.4 1.4L16.7 12Z"/></svg>
+          </button>
+          <button type="button" id="bReset" class="ubtn" title="Reset [R]" aria-label="Reset">
+            <svg viewBox="0 0 24 24" class="ico"><path fill="currentColor" d="M12 5V2L7 6l5 4V7a5 5 0 1 1-4.9 6H5a7 7 0 1 0 7-8Z"/></svg>
+          </button>
+        </div>
       </footer>
     </main>
   </div>

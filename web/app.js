@@ -2,24 +2,31 @@
   "use strict";
 
   const W = 512, H = 384, PIX = W * H, META_U32 = 6, START_ALIVE = 12000;
+  const PALETTES = [
+    "linear-gradient(135deg, #F59E0B 50%, #2B1F11 50%)",
+    "linear-gradient(135deg, #F6F0E4 50%, #292524 50%)",
+    "linear-gradient(135deg, #D97706 50%, #0E172A 50%)",
+  ];
   const PUZZLES = [
-    { id: 0, label: "Sandbox", badge: "SANDBOX", goal: "" },
-    { id: 1, label: "01 · Labyrinth", badge: "01", goal: "Navigate the 5-wall maze to the bottom-right sanctuary" },
-    { id: 2, label: "02 · Salt Plug", badge: "02", goal: "Bypass the Salt plug via the upper corridor" },
-    { id: 3, label: "03 · Twin Fork", badge: "03", goal: "Split veins around the island to feed BOTH sanctuaries" },
-    { id: 4, label: "04 · Gauntlet", badge: "04", goal: "Reach all 3 sanctuaries behind baffles & Salt" },
-    { id: 5, label: "05 · Spiral Vault", badge: "05", goal: "Thread the spiral — or breach Salt — to the center" },
+    { id: 0, glyph: "∞", tip: "Sandbox" },
+    { id: 1, glyph: "1", tip: "01 · Labyrinth" },
+    { id: 2, glyph: "2", tip: "02 · Salt Plug" },
+    { id: 3, glyph: "3", tip: "03 · Twin Fork" },
+    { id: 4, glyph: "4", tip: "04 · Gauntlet" },
+    { id: 5, glyph: "5", tip: "05 · Spiral Vault" },
   ];
 
   const $ = (id) => document.getElementById(id);
   const canvas = $("c"), ctx = canvas.getContext("2d", { alpha: false });
   const cctx = $("cur").getContext("2d");
-  const lvlBadge = $("lvlBadge"), levelListEl = $("levelList"), techBadge = $("techBadge");
-  const moldVal = $("moldVal"), bioFill = $("bioFill"), eatenVal = $("eatenVal"), fpsVal = $("fpsVal");
-  const goalPill = $("goalPill"), goalText = $("goalText"), pctText = $("pctText"), barFill = $("barFill");
+  const levelListEl = $("levelList"), techBadge = $("techBadge");
+  const moldVal = $("moldVal"), bioFill = $("bioFill");
+  const goalMeter = $("goalMeter"), pctText = $("pctText"), barFill = $("barFill");
   const victory = $("victory"), extinct = $("extinct");
-  const bFeed = $("bFeed"), bSalt = $("bSalt"), bWall = $("bWall"), bMute = $("bMute");
-  const paletteSel = $("palette"), speedInput = $("speed"), speedVal = $("speedVal");
+  const bFeed = $("bFeed"), bSalt = $("bSalt"), bWall = $("bWall");
+  const bPalette = $("bPalette"), palDot = $("palDot");
+  const icoOn = $("icoOn"), icoOff = $("icoOff");
+  const speedInput = $("speed"), speedVal = $("speedVal");
 
   let ex = null, mem = null, wasmBytes = 0, importCount = 0;
   let maxAgents = 80000, palette = 0, puzzleIdx = 0, brush = 1;
@@ -31,7 +38,7 @@
   let curX = -100, curY = -100, curInside = false, drawing = false, activeKind = 1;
   let rectDragging = false, rectX0 = 0, rectY0 = 0;
 
-  const fmt = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n));
+  const fmt = (n) => (n >= 1000 ? `${(n / 1000).toFixed(0)}K` : String(n));
   const freshSeed = () => { seed = ((seed + Date.now() + Math.floor(Math.random() * 0xffff)) >>> 0) || 42; return seed; };
 
   function renderLevelList() {
@@ -40,8 +47,10 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = idx === puzzleIdx ? "lvl-item active" : "lvl-item";
+      btn.title = p.tip;
+      btn.setAttribute("aria-label", p.tip);
       const lbl = document.createElement("span");
-      lbl.textContent = p.label;
+      lbl.textContent = p.glyph;
       btn.appendChild(lbl);
       if (solvedIds.has(p.id)) {
         const chk = document.createElement("span");
@@ -97,12 +106,9 @@
     extinctPlayed = false;
     victory.classList.remove("show");
     extinct.classList.remove("show");
-    lvlBadge.textContent = p.badge;
-    if (p.id === 0) {
-      goalPill.classList.add("hidden");
-    } else {
-      goalPill.classList.remove("hidden");
-      goalText.textContent = p.goal;
+    if (p.id === 0) goalMeter.classList.add("hidden");
+    else {
+      goalMeter.classList.remove("hidden");
       barFill.style.width = "0%";
       pctText.textContent = "0%";
     }
@@ -142,9 +148,9 @@
 
   function setBrush(k) {
     brush = k;
-    bFeed.className = k === 1 ? "tool btn-feed active" : "tool btn-feed";
-    bSalt.className = k === 3 ? "tool btn-salt active" : "tool btn-salt";
-    bWall.className = k === 2 ? "tool btn-wall active" : "tool btn-wall";
+    bFeed.className = k === 1 ? "gbtn btn-feed active" : "gbtn btn-feed";
+    bSalt.className = k === 3 ? "gbtn btn-salt active" : "gbtn btn-salt";
+    bWall.className = k === 2 ? "gbtn btn-wall active" : "gbtn btn-wall";
   }
 
   function pos(ev) {
@@ -186,17 +192,20 @@
   bFeed.addEventListener("click", () => setBrush(1));
   bSalt.addEventListener("click", () => setBrush(3));
   bWall.addEventListener("click", () => setBrush(2));
-  bMute.addEventListener("click", () => {
+  bPalette.addEventListener("click", () => {
+    palette = (palette + 1) % PALETTES.length;
+    palDot.style.background = PALETTES[palette];
+  });
+  $("bMute").addEventListener("click", () => {
     if (!window.PhysarumSfx) return;
     const isMuted = window.PhysarumSfx.toggleMute();
-    bMute.className = isMuted ? "tool muted" : "tool";
-    bMute.textContent = isMuted ? "Muted" : "SFX";
+    icoOn.classList.toggle("hidden", isMuted);
+    icoOff.classList.toggle("hidden", !isMuted);
   });
   $("bReset").addEventListener("click", () => loadPuzzle(puzzleIdx));
   $("vReplay").addEventListener("click", () => loadPuzzle(puzzleIdx));
   $("vNext").addEventListener("click", () => loadPuzzle(puzzleIdx + 1));
   $("eRetry").addEventListener("click", () => loadPuzzle(puzzleIdx));
-  paletteSel.addEventListener("change", () => { palette = parseInt(paletteSel.value, 10) || 0; });
   speedInput.addEventListener("input", () => {
     simSpeed = Math.max(0.10, Math.min(1.0, parseFloat(speedInput.value) || 1.0));
     speedVal.textContent = simSpeed >= 1.0 ? "1.0×" : `${simSpeed.toFixed(2)}×`;
@@ -209,7 +218,7 @@
     else if (e.key === "n" || e.key === "N") loadPuzzle(puzzleIdx + 1);
   });
 
-  let frames = 0, lastAt = performance.now();
+  let lastAt = performance.now();
   function frame(now) {
     if (ex) {
       speedAccum += simSpeed;
@@ -227,18 +236,13 @@
       }
       if (window.PhysarumCursors) window.PhysarumCursors.draw(cctx, W, H, { inside: curInside, x: curX, y: curY, kind: drawing ? activeKind : brush, drawing, rectDragging, rectX0, rectY0, now });
     }
-    frames++;
     if (now - lastAt >= 350) {
-      const fps = Math.round((frames * 1000) / (now - lastAt));
-      frames = 0; lastAt = now;
-      fpsVal.textContent = `${fps} FPS`;
+      lastAt = now;
       const alive = ex.living_agents(pMeta, META_U32) >>> 0;
-      const eaten = ex.food_eaten(pMeta, META_U32) >>> 0;
-      moldVal.textContent = `${fmt(alive)} / ${Math.round(maxAgents / 1000)}K`;
+      moldVal.textContent = fmt(alive);
       moldVal.style.color = alive > lastMold ? "#4ADE80" : (alive < lastMold ? "#EF4444" : "#F7EFE0");
       bioFill.style.width = `${Math.min(100, (alive / maxAgents) * 100).toFixed(1)}%`;
       lastMold = alive;
-      eatenVal.textContent = fmt(eaten);
       if (alive === 0 && !levelSolved) {
         extinct.classList.add("show");
         if (!extinctPlayed && window.PhysarumSfx) { extinctPlayed = true; window.PhysarumSfx.playExtinct(); }
@@ -271,9 +275,9 @@
     mem = ex.memory;
     if (typeof ex.__wasm_call_ctors === "function") ex.__wasm_call_ctors();
     maxAgents = typeof ex.max_agents === "function" ? (ex.max_agents() >>> 0) : 80000;
-    techBadge.textContent = `${(wasmBytes / 1024).toFixed(1)} KB · ${importCount} imp`;
+    techBadge.textContent = `${Math.round(wasmBytes / 1024)}KB`;
     allocBuffers(maxAgents);
     requestAnimationFrame(frame);
   }
-  boot().catch((err) => { techBadge.textContent = "Wasm err: " + String(err); });
+  boot().catch((err) => { techBadge.textContent = "ERR"; console.error(err); });
 })();

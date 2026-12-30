@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  wasm-ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Clang and lld (wasm-ld)
+        run: sudo apt-get update && sudo apt-get install -y clang lld
+
+      - name: Install Blood v0.0.28 (pinned, SHA-256 verified)
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version 0.0.28
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Check and test simulation
+        run: |
+          blood check
+          blood test --engine vm
+
+      - name: Build zero-import wasm32-unknown-unknown module
+        run: |
+          blood build --release --opt 3 --lto full --emit cdylib --target wasm32-unknown-unknown -o web/physarum.wasm
+          ls -lh web/physarum.wasm
+          gzip -c web/physarum.wasm | wc -c

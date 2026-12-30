@@ -1,0 +1,350 @@
+namespace blood_physarum
+
+// Pure, zero-import, caps: [] Jones (2010) Physarum slime-mold simulation in Blood v0.0.28.
+// Compiles to wasm32-unknown-unknown (--emit cdylib) with zero host imports and zero unsafe.
+//
+// Memory layout (allocated once in JS via blood_alloc, passed as disjoint slices):
+//   agents  : [f32]  len = agent_count * 4  (x, y, angle, speed_bias)
+//   trail   : [f32]  len = width * height   (pheromone field)
+//   scratch : [f32]  len = width * height   (diffusion double-buffer)
+//   food    : [u8]   len = width * height   (0 = empty, 1 = food attractor, 2 = wall obstacle)
+//   pixels  : [u8]   len = width * height * 4 (RGBA canvas ImageData)
+
+/// Fast deterministic xorshift32 PRNG (no globals, no host RNG).
+priv fn xorshift32(mut state: u32) -> u32 {
+    let x = state
+    if x == 0u32 { x = 2463534242u32 }
+    x = x ^ (x << 13u32)
+    x = x ^ (x >> 17u32)
+    x = x ^ (x << 5u32)
+    state = x
+    x
+}
+
+/// Branchless-friendly fast sin approximation on radians (Bhaskara/parabolic wrap).
+priv fn fast_sin(angle: f32) -> f32 {
+    let two_pi: f32 = 6.2831853
+    let pi: f32 = 3.1415927
+    let inv_two_pi: f32 = 0.15915494
+    let x = angle - two_pi * ((angle * inv_two_pi + 0.5).floor())
+    if x > pi { x = x - two_pi }
+    if x < -pi { x = x + two_pi }
+    let b: f32 = 1.27323954
+    let c: f32 = -0.405284735
+    let y = b * x + c * x * x.abs()
+    0.225 * (y * y.abs() - y) + y
+}
+
+priv fn fast_cos(angle: f32) -> f32 {
+    fast_sin(angle + 1.5707963)
+}
+
+/// Sample pheromone field with toroidal wrap; walls return strong negative repulsion.
+priv fn sense_at(trail: [f32], food: [u8], width: u32, height: u32, fx: f32, fy: f32) -> f32 {
+    let wf = width.to_f32()
+    let hf = height.to_f32()
+    let x = fx
+    let y = fy
+    if x < 0.0 { x = x + wf }
+    if x >= wf { x = x - wf }
+    if y < 0.0 { y = y + hf }
+    if y >= hf { y = y - hf }
+    let ix = x.to_u64()
+    let iy = y.to_u64()
+    if ix >= width.to_u64() { ix = 0u64 }
+    if iy >= height.to_u64() { iy = 0u64 }
+    let idx = iy * width.to_u64() + ix
+    if idx >= trail.len() || idx >= food.len() { return 0.0 }
+    let cell = food[idx]
+    if cell == 2u8 { return -5.0 }
+    if cell == 1u8 { return trail[idx] + 4.5 }
+    trail[idx]
+}
+
+/// Initialize agents in a crisp radial ring around canvas center with seeded jitter.
+@export("physarum_init")
+pub fn physarum_init(
+    mut agents: [f32],
+    mut trail: [f32],
+    mut food: [u8],
+    width: u32,
+    height: u32,
+    seed: u32,
+) -> u32 {
+    let n_pix = trail.len()
+    for i in 0..n_pix {
+        trail[i] = 0.0
+    }
+    let f_len = food.len()
+    for i in 0..f_len {
+        food[i] = 0u8
+    }
+
+    let count = agents.len() / 4u64
+    let rng = if seed == 0u32 { 133742069u32 } else { seed }
+    let cx = width.to_f32() * 0.5
+    let cy = height.to_f32() * 0.5
+    let max_r = (if width < height { width } else { height }).to_f32() * 0.36
+    let two_pi: f32 = 6.2831853
+
+    for i in 0..count {
+        let r1 = xorshift32(mut rng)
+        let r2 = xorshift32(mut rng)
+        let r3 = xorshift32(mut rng)
+        let u1 = (r1 & 65535u32).to_f32() / 65535.0
+        let u2 = (r2 & 65535u32).to_f32() / 65535.0
+        let u3 = (r3 & 65535u32).to_f32() / 65535.0
+        let theta = u1 * two_pi
+        let rad = max_r * (0.25 + 0.75 * u2)
+        let px = cx + fast_cos(theta) * rad
+        let py = cy + fast_sin(theta) * rad
+        // Point inward toward center with slight organic spread
+        let ang = theta + 3.1415927 + (u3 - 0.5) * 0.55
+        let base = i * 4u64
+        agents[base] = px
+        agents[base + 1u64] = py
+        agents[base + 2u64] = ang
+        agents[base + 3u64] = 0.9 + u3 * 0.45
+    }
+    count.to_u32()
+}
+
+/// Paint a circular food attractor (kind=1), obstacle wall (kind=2), or eraser (kind=0).
+@export("physarum_paint")
+pub fn physarum_paint(
+    mut food: [u8],
+    mut trail: [f32],
+    width: u32,
+    height: u32,
+    cx: i32,
+    cy: i32,
+    radius: i32,
+    kind: u8,
+) {
+    let w = width.to_i64()
+    let h = height.to_i64()
+    let r = radius.to_i64()
+    let r2 = r * r
+    let x0 = cx.to_i64() - r
+    let x1 = cx.to_i64() + r
+    let y0 = cy.to_i64() - r
+    let y1 = cy.to_i64() + r
+    if x0 < 0 { x0 = 0 }
+    if y0 < 0 { y0 = 0 }
+    if x1 >= w { x1 = w - 1 }
+    if y1 >= h { y1 = h - 1 }
+    let y = y0
+    while y <= y1 {
+        let dy = y - cy.to_i64()
+        let x = x0
+        while x <= x1 {
+            let dx = x - cx.to_i64()
+            if dx * dx + dy * dy <= r2 {
+                let idx = (y * w + x).to_u64()
+                if idx < food.len() {
+                    food[idx] = kind
+                    if kind == 1u8 && idx < trail.len() {
+                        trail[idx] = 1.6
+                    } else if kind == 2u8 && idx < trail.len() {
+                        trail[idx] = 0.0
+                    }
+                }
+            }
+            x += 1
+        }
+        y += 1
+    }
+}
+
+/// Convert pheromone intensity (0..1) + food/wall mask into curated RGBA palettes.
+/// palette 0: Obsidian & Amber Gold (default — zero neon teal!)
+/// palette 1: Archival Ink on Vellum (warm rag parchment)
+/// palette 2: Copper & Lapis (deep ultramarine + antique bronze)
+priv fn write_pixel(mut pixels: [u8], idx: u64, val: f32, cell: u8, palette: u32) {
+    let p = idx * 4u64
+    let v = val
+    if v < 0.0 { v = 0.0 }
+    if v > 1.0 { v = 1.0 }
+    // Gentle gamma boost so wispy emergent highways shine clearly
+    let g = v * (1.85 - 0.85 * v)
+    let g2 = g * g
+
+    let r: u8 = 0u8
+    let gr: u8 = 0u8
+    let b: u8 = 0u8
+
+    if palette == 1u32 {
+        // Archival Ink on Vellum (#F6F0E4 -> #5C3D2E -> #1D1813)
+        if cell == 1u8 {
+            r = 140u8
+            gr = 36u8
+            b = 27u8
+        } else if cell == 2u8 {
+            r = 115u8
+            gr = 104u8
+            b = 88u8
+        } else {
+            r = (246.0 - g * 217.0).to_u8()
+            gr = (240.0 - g * 216.0).to_u8()
+            b = (228.0 - g * 209.0).to_u8()
+        }
+    } else if palette == 2u32 {
+        // Copper & Lapis (#0E1726 -> #1D3D63 -> #C97A40 -> #F4D39B)
+        if cell == 1u8 {
+            r = 244u8
+            gr = 211u8
+            b = 155u8
+        } else if cell == 2u8 {
+            r = 68u8
+            gr = 60u8
+            b = 54u8
+        } else {
+            r = (14.0 + g * 187.0 + g2 * 43.0).to_u8()
+            gr = (23.0 + g * 99.0 + g2 * 89.0).to_u8()
+            b = (38.0 + g * 76.0 + g2 * 41.0).to_u8()
+        }
+    } else {
+        // Obsidian & Amber Gold (#12100E -> #8C241B -> #C98A2C -> #F7E5B6)
+        if cell == 1u8 {
+            r = 250u8
+            gr = 236u8
+            b = 192u8
+        } else if cell == 2u8 {
+            r = 74u8
+            gr = 68u8
+            b = 62u8
+        } else {
+            r = (18.0 + g * 195.0 + g2 * 34.0).to_u8()
+            gr = (16.0 + g * 112.0 + g2 * 101.0).to_u8()
+            b = (14.0 + g * 34.0 + g2 * 134.0).to_u8()
+        }
+    }
+
+    pixels[p] = r
+    pixels[p + 1u64] = gr
+    pixels[p + 2u64] = b
+    pixels[p + 3u64] = 255u8
+}
+
+/// Advance the entire simulation by 1 frame and write RGBA pixels directly.
+@export("physarum_step")
+pub fn physarum_step(
+    mut agents: [f32],
+    mut trail: [f32],
+    mut scratch: [f32],
+    food: [u8],
+    mut pixels: [u8],
+    width: u32,
+    height: u32,
+    palette: u32,
+    seed: u32,
+) {
+    let w = width.to_u64()
+    let h = height.to_u64()
+    let wf = width.to_f32()
+    let hf = height.to_f32()
+    let sensor_ang: f32 = 0.42
+    let sensor_dist: f32 = 9.0
+    let turn_ang: f32 = 0.34
+    let step_len: f32 = 1.25
+    let deposit: f32 = 0.28
+    let rng = if seed == 0u32 { 987654321u32 } else { seed }
+
+    // 1. Move & steer all agents
+    let count = agents.len() / 4u64
+    for i in 0..count {
+        let base = i * 4u64
+        let px = agents[base]
+        let py = agents[base + 1u64]
+        let ang = agents[base + 2u64]
+        let spd = agents[base + 3u64]
+
+        let sf = sense_at(trail, food, width, height, px + fast_cos(ang) * sensor_dist, py + fast_sin(ang) * sensor_dist)
+        let sl = sense_at(trail, food, width, height, px + fast_cos(ang - sensor_ang) * sensor_dist, py + fast_sin(ang - sensor_ang) * sensor_dist)
+        let sr = sense_at(trail, food, width, height, px + fast_cos(ang + sensor_ang) * sensor_dist, py + fast_sin(ang + sensor_ang) * sensor_dist)
+
+        let rv = (xorshift32(mut rng) & 1023u32).to_f32() / 1023.0
+        if sf > sl && sf > sr {
+            // Stay on highway
+        } else if sf < sl && sf < sr {
+            ang = ang + (rv - 0.5) * 2.0 * turn_ang
+        } else if sl > sr {
+            ang = ang - turn_ang * (0.65 + 0.35 * rv)
+        } else if sr > sl {
+            ang = ang + turn_ang * (0.65 + 0.35 * rv)
+        }
+
+        let nx = px + fast_cos(ang) * step_len * spd
+        let ny = py + fast_sin(ang) * step_len * spd
+        if nx < 0.0 { nx = nx + wf }
+        if nx >= wf { nx = nx - wf }
+        if ny < 0.0 { ny = ny + hf }
+        if ny >= hf { ny = ny - hf }
+
+        let ix = nx.to_u64()
+        let iy = ny.to_u64()
+        if ix < w && iy < h {
+            let pidx = iy * w + ix
+            if food[pidx] == 2u8 {
+                // Bounce smoothly off obstacle walls
+                ang = ang + 3.1415927 + (rv - 0.5) * 1.1
+                nx = px
+                ny = py
+            } else {
+                let tv = trail[pidx] + deposit
+                if tv > 1.8 { tv = 1.8 }
+                trail[pidx] = tv
+            }
+        }
+
+        agents[base] = nx
+        agents[base + 1u64] = ny
+        agents[base + 2u64] = ang
+    }
+
+    // 2. 3x3 box-blur diffusion + exponential decay (interior fast path)
+    let decay: f32 = 0.905
+    let inv9: f32 = 0.11111111
+    for y in 1..(h - 1u64) {
+        let row = y * w
+        let row_u = row - w
+        let row_d = row + w
+        for x in 1..(w - 1u64) {
+            let idx = row + x
+            let cell = food[idx]
+            if cell == 2u8 {
+                scratch[idx] = 0.0
+            } else {
+                let sum = trail[row_u + x - 1u64] + trail[row_u + x] + trail[row_u + x + 1u64]
+                    + trail[row + x - 1u64] + trail[idx] + trail[row + x + 1u64]
+                    + trail[row_d + x - 1u64] + trail[row_d + x] + trail[row_d + x + 1u64]
+                let v = sum * inv9 * decay
+                if cell == 1u8 { v = 1.35 }
+                scratch[idx] = v
+            }
+        }
+    }
+
+    // 3. Copy diffused field back & write RGBA pixels directly into canvas buffer
+    let n_pix = w * h
+    for idx in 0..n_pix {
+        let v = scratch[idx]
+        trail[idx] = v
+        write_pixel(mut pixels, idx, v, food[idx], palette)
+    }
+}
+
+test "physarum initializes agents and paints food/walls cleanly" {
+    let agents: Vec<f32> = Vec.filled(64u64, 0.0)
+    let trail: Vec<f32> = Vec.filled(256u64, 0.0)
+    let scratch: Vec<f32> = Vec.filled(256u64, 0.0)
+    let food: Vec<u8> = Vec.filled(256u64, 0u8)
+    let pixels: Vec<u8> = Vec.filled(1024u64, 0u8)
+
+    let n = physarum_init(mut agents.items.slice_mut(0u64, 64u64), mut trail.items.slice_mut(0u64, 256u64), mut food.items.slice_mut(0u64, 256u64), 16u32, 16u32, 42u32)
+    assert n == 16u32
+    physarum_paint(mut food.items.slice_mut(0u64, 256u64), mut trail.items.slice_mut(0u64, 256u64), 16u32, 16u32, 8, 8, 2, 1u8)
+    assert food[8u64 * 16u64 + 8u64] == 1u8
+    physarum_step(mut agents.items.slice_mut(0u64, 64u64), mut trail.items.slice_mut(0u64, 256u64), mut scratch.items.slice_mut(0u64, 256u64), food.view_of(), mut pixels.items.slice_mut(0u64, 1024u64), 16u32, 16u32, 0u32, 99u32)
+    assert pixels[3u64] == 255u8
+}

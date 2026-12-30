@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>blood-physarum — Interactive Slime-Mold Transport Network (Blood Wasm)</title>
+  <style>
+    :root {
+      --bg: #12100E;
+      --panel: #1B1714;
+      --border: #332B24;
+      --ink: #F2E8D5;
+      --muted: #A99B84;
+      --amber: #D99B38;
+      --vermilion: #A63429;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 18px 14px 28px;
+      gap: 12px;
+    }
+    .top {
+      width: 100%;
+      max-width: 980px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+    h1 {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .hud {
+      font-size: 11.5px;
+      color: var(--amber);
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .stage {
+      width: 100%;
+      max-width: 980px;
+      background: #0B0908;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      position: relative;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 4 / 3;
+      cursor: crosshair;
+      touch-action: none;
+      image-rendering: auto;
+    }
+    .controls {
+      width: 100%;
+      max-width: 980px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      align-items: center;
+    }
+    .grp { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-right: 2px; }
+    button, select {
+      font: inherit;
+      font-size: 11.5px;
+      color: var(--ink);
+      background: #241F1A;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--amber); }
+    button.active { background: var(--amber); color: #12100E; border-color: var(--amber); font-weight: 700; }
+    button.warn.active { background: var(--vermilion); color: #F2E8D5; border-color: var(--vermilion); }
+    .hint { width: 100%; max-width: 980px; font-size: 11px; color: var(--muted); text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="top">
+    <h1>blood-physarum</h1>
+    <div id="hud" class="hud">Loading pure Blood v0.0.28 Wasm...</div>
+  </div>
+  <div class="stage">
+    <canvas id="c" width="512" height="384"></canvas>
+  </div>
+  <div class="controls">
+    <div class="grp">
+      <span class="lbl">Preset</span>
+      <button type="button" data-preset="morocco" class="active">Morocco Caravan</button>
+      <button type="button" data-preset="tokyo">Tokyo Metro</button>
+      <button type="button" data-preset="ring">Ring</button>
+      <button type="button" data-preset="free">Free Draw</button>
+    </div>
+    <div class="grp">
+      <span class="lbl">Palette</span>
+      <select id="palette">
+        <option value="0">Obsidian &amp; Amber Gold</option>
+        <option value="1">Archival Ink on Vellum</option>
+        <option value="2">Copper &amp; Lapis</option>
+      </select>
+    </div>
+    <div class="grp">
+      <span class="lbl">Agents</span>
+      <select id="agents">
+        <option value="25000">25K</option>
+        <option value="50000" selected>50K</option>
+        <option value="100000">100K</option>
+      </select>
+    </div>
+    <div class="grp">
+      <span class="lbl">Brush</span>
+      <button type="button" id="brushFood" class="active">Food</button>
+      <button type="button" id="brushWall" class="warn">Wall</button>
+      <button type="button" id="brushErase">Erase</button>
+    </div>
+    <div class="grp">
+      <button type="button" id="btnReset">Reset</button>
+      <button type="button" id="btnPause">Pause</button>
+    </div>
+  </div>
+  <div class="hint">Click/drag to drop food attractors (or walls). Right-click always paints walls. 100% pure Blood v0.0.28 wasm32 linear memory · zero JS simulation logic · zero host imports.</div>
+  <script src="app.js"></script>
+</body>
+</html>

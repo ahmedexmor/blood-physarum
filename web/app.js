@@ -28,7 +28,7 @@
   const icoOn = $("icoOn"), icoOff = $("icoOff");
   const speedInput = $("speed"), speedVal = $("speedVal");
 
-  let ex = null, mem = null, wasmBytes = 0, importCount = 0;
+  let ex = null, mem = null, wasmBytes = 0;
   let maxAgents = 80000, palette = 0, puzzleIdx = 0, brush = 1;
   let simSpeed = 1.0, speedAccum = 0.0, levelSolved = false, extinctPlayed = false, lastMold = START_ALIVE;
   const solvedIds = new Set();
@@ -91,13 +91,6 @@
     else if (kind === 3) ex.add_salt(pFood, PIX, pTrail, PIX, pSalt, PIX, W, H, x | 0, y | 0, r | 0);
     else ex.add_wall(pFood, PIX, pTrail, PIX, pSalt, PIX, W, H, x | 0, y | 0, r | 0);
   }
-  function linePaint(x0, y0, x1, y1, r, kind) {
-    const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) / 4;
-    for (let i = 0; i <= steps; i++) {
-      const t = steps === 0 ? 0 : i / steps;
-      paintKind(Math.round(x0 + (x1 - x0) * t), Math.round(y0 + (y1 - y0) * t), r, kind);
-    }
-  }
 
   function loadPuzzle(idx) {
     puzzleIdx = idx % PUZZLES.length;
@@ -122,28 +115,7 @@
     else if (p.id === 4) { nx = 256; ny = 336; nr = 14; }
     else if (p.id === 5) { nx = 54; ny = 334; nr = 14; }
     ex.reset_sim(pAgents, nAgentsF32, pTrail, PIX, pScent, PIX, pSalt, PIX, pFood, PIX, pMeta, META_U32, W, H, startAlive, freshSeed(), nx, ny, nr);
-
-    if (p.id === 0) {
-      for (const [x, y, r] of [[235, 62, 6], [192, 146, 6], [152, 190, 7], [305, 148, 6], [182, 272, 7], [118, 326, 5], [412, 122, 5]]) paintKind(x, y, r, 1);
-    } else if (p.id === 1) {
-      wallRect(122, 0, 138, 286); wallRect(208, 96, 224, 383); wallRect(298, 0, 314, 290); wallRect(386, 92, 402, 383);
-      wallRect(138, 132, 186, 146); wallRect(314, 228, 366, 242);
-      paintKind(446, 318, 9, 1);
-    } else if (p.id === 2) {
-      wallRect(204, 108, 222, 156); wallRect(204, 228, 222, 383); wallRect(284, 0, 302, 162); wallRect(284, 226, 302, 290);
-      linePaint(213, 160, 213, 224, 11, 3); paintKind(252, 92, 8, 3); paintKind(444, 192, 9, 1);
-    } else if (p.id === 3) {
-      wallRect(216, 144, 336, 240); wallRect(156, 62, 172, 134); wallRect(156, 250, 172, 322);
-      paintKind(188, 192, 12, 3); paintKind(444, 92, 9, 1); paintKind(444, 292, 9, 1);
-    } else if (p.id === 4) {
-      wallRect(128, 132, 220, 150); wallRect(292, 132, 384, 150); wallRect(172, 224, 188, 286); wallRect(324, 224, 340, 286);
-      paintKind(256, 192, 18, 3); paintKind(124, 246, 14, 3); paintKind(388, 246, 14, 3);
-      paintKind(88, 72, 9, 1); paintKind(256, 68, 9, 1); paintKind(424, 72, 9, 1);
-    } else if (p.id === 5) {
-      wallRect(96, 52, 434, 68); wallRect(418, 52, 434, 326); wallRect(142, 310, 434, 326); wallRect(142, 114, 158, 326);
-      wallRect(142, 114, 366, 130); wallRect(350, 114, 366, 254); wallRect(204, 238, 366, 254);
-      paintKind(150, 192, 9, 3); paintKind(256, 192, 9, 1);
-    }
+    ex.load_puzzle_layout(pFood, PIX, pTrail, PIX, pSalt, PIX, W, H, p.id);
   }
 
   function setBrush(k) {
@@ -269,7 +241,6 @@
     const bytes = await (await fetch("physarum.wasm")).arrayBuffer();
     wasmBytes = bytes.byteLength;
     const mod = await WebAssembly.compile(bytes);
-    importCount = WebAssembly.Module.imports(mod).length;
     const inst = await WebAssembly.instantiate(mod, {});
     ex = inst.exports;
     mem = ex.memory;

@@ -82,6 +82,76 @@ priv fn goal_eaten_pct(trail: [f32], food: [u8], width: u32, height: u32, cx: i3
     eat_pct.to_u32()
 }
 
+/// Populate all walls, Salt hazards, and Food clusters for Sandbox (0) and Puzzles 1..5.
+/// Keeps 100% of level geometry inside Blood (zero level coords leaked into JS).
+@export("load_puzzle_layout")
+pub fn load_puzzle_layout(
+    mut food: [u8],
+    mut trail: [f32],
+    mut salt: [f32],
+    width: u32,
+    height: u32,
+    puzzle_id: u32,
+) {
+    if puzzle_id == 0u32 {
+        add_food(mut food, mut trail, mut salt, width, height, 235, 62, 6)
+        add_food(mut food, mut trail, mut salt, width, height, 192, 146, 6)
+        add_food(mut food, mut trail, mut salt, width, height, 152, 190, 7)
+        add_food(mut food, mut trail, mut salt, width, height, 305, 148, 6)
+        add_food(mut food, mut trail, mut salt, width, height, 182, 272, 7)
+        add_food(mut food, mut trail, mut salt, width, height, 118, 326, 5)
+        add_food(mut food, mut trail, mut salt, width, height, 412, 122, 5)
+    } else if puzzle_id == 1u32 {
+        add_wall_rect(mut food, mut trail, mut salt, width, height, 122, 0, 138, 286)
+        add_wall_rect(mut food, mut trail, mut salt, width, height, 208, 96, 224, 383)
+        add_wall_rect(mut food, mut trail, mut salt, width, height, 298, 0, 314, 290)
+        add_wall_rect(mut food, mut trail, mut salt, width, height, 386, 92, 402, 383)
+        add_wall_rect(mut food, mut trail, mut salt, width, height, 138, 132, 186, 146)
+        add_wall_rect(mut food, mut trail, mut salt, width, height, 314, 228, 366, 242)
+        add_food(mut food, mut trail, mut salt, width, height, 446, 318, 9)
+    } else if puzzle_id == 2u32 {
+        add_wall_rect(mut food, mut trail, mut salt, width, height, 204, 108, 222, 156)
+        add_wall_rect(mut food, mut trail, mut salt, width, height, 204, 228, 222, 383)
+        add_wall_rect(mut food, mut trail, mut salt, width, height, 284, 0, 302, 162)
+        add_wall_rect(mut food, mut trail, mut salt, width, height, 284, 226, 302, 290)
+        let y: i32 = 160i32
+        while y <= 224i32 {
+            add_salt(mut food, mut trail, mut salt, width, height, 213, y, 11)
+            y += 4i32
+        }
+        add_salt(mut food, mut trail, mut salt, width, height, 252, 92, 8)
+        add_food(mut food, mut trail, mut salt, width, height, 444, 192, 9)
+    } else if puzzle_id == 3u32 {
+        add_wall_rect(mut food, mut trail, mut salt, width, height, 216, 144, 336, 240)
+        add_wall_rect(mut food, mut trail, mut salt, width, height, 156, 62, 172, 134)
+        add_wall_rect(mut food, mut trail, mut salt, width, height, 156, 250, 172, 322)
+        add_salt(mut food, mut trail, mut salt, width, height, 188, 192, 12)
+        add_food(mut food, mut trail, mut salt, width, height, 444, 92, 9)
+        add_food(mut food, mut trail, mut salt, width, height, 444, 292, 9)
+    } else if puzzle_id == 4u32 {
+        add_wall_rect(mut food, mut trail, mut salt, width, height, 128, 132, 220, 150)
+        add_wall_rect(mut food, mut trail, mut salt, width, height, 292, 132, 384, 150)
+        add_wall_rect(mut food, mut trail, mut salt, width, height, 172, 224, 188, 286)
+        add_wall_rect(mut food, mut trail, mut salt, width, height, 324, 224, 340, 286)
+        add_salt(mut food, mut trail, mut salt, width, height, 256, 192, 18)
+        add_salt(mut food, mut trail, mut salt, width, height, 124, 246, 14)
+        add_salt(mut food, mut trail, mut salt, width, height, 388, 246, 14)
+        add_food(mut food, mut trail, mut salt, width, height, 88, 72, 9)
+        add_food(mut food, mut trail, mut salt, width, height, 256, 68, 9)
+        add_food(mut food, mut trail, mut salt, width, height, 424, 72, 9)
+    } else if puzzle_id == 5u32 {
+        add_wall_rect(mut food, mut trail, mut salt, width, height, 96, 52, 434, 68)
+        add_wall_rect(mut food, mut trail, mut salt, width, height, 418, 52, 434, 326)
+        add_wall_rect(mut food, mut trail, mut salt, width, height, 142, 310, 434, 326)
+        add_wall_rect(mut food, mut trail, mut salt, width, height, 142, 114, 158, 326)
+        add_wall_rect(mut food, mut trail, mut salt, width, height, 142, 114, 366, 130)
+        add_wall_rect(mut food, mut trail, mut salt, width, height, 350, 114, 366, 254)
+        add_wall_rect(mut food, mut trail, mut salt, width, height, 204, 238, 366, 254)
+        add_salt(mut food, mut trail, mut salt, width, height, 150, 192, 9)
+        add_food(mut food, mut trail, mut salt, width, height, 256, 192, 9)
+    }
+}
+
 /// Evaluate live goal-eating progress (0..100) for puzzles 1..5 (all goals >= 24px inset).
 @export("puzzle_progress")
 pub fn puzzle_progress(trail: [f32], food: [u8], width: u32, height: u32, puzzle_id: u32) -> u32 {

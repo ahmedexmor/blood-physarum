@@ -56,6 +56,25 @@ let maxCornerTrail = 0;
 for (let pid = 1; pid <= 4; pid++) {
   const [nx, ny] = nests[pid];
   ex.reset_sim(dA, DN * 4, dT, DPIX, dSa, DPIX, dF, DPIX, dM, META, DW, DH, DN, 500 + pid, nx, ny, 14);
+  if (pid === 1) {
+    ex.add_wall_rect(dF, DPIX, dT, DPIX, dSa, DPIX, DW, DH, 140, 0, 158, 286);
+    ex.add_wall_rect(dF, DPIX, dT, DPIX, dSa, DPIX, DW, DH, 262, 98, 280, 383);
+    ex.add_wall_rect(dF, DPIX, dT, DPIX, dSa, DPIX, DW, DH, 378, 0, 396, 270);
+    ex.add_wall_rect(dF, DPIX, dT, DPIX, dSa, DPIX, DW, DH, 158, 130, 214, 146);
+  } else if (pid === 2) {
+    ex.add_wall_rect(dF, DPIX, dT, DPIX, dSa, DPIX, DW, DH, 236, 108, 256, 156);
+    ex.add_wall_rect(dF, DPIX, dT, DPIX, dSa, DPIX, DW, DH, 236, 228, 256, 383);
+    for (let y = 160; y <= 224; y += 4) ex.add_salt(dF, DPIX, dT, DPIX, dSa, DPIX, DW, DH, 246, y, 15);
+  } else if (pid === 3) {
+    ex.add_wall_rect(dF, DPIX, dT, DPIX, dSa, DPIX, DW, DH, 220, 148, 340, 236);
+    ex.add_salt(dF, DPIX, dT, DPIX, dSa, DPIX, DW, DH, 182, 192, 18);
+  } else if (pid === 4) {
+    ex.add_wall_rect(dF, DPIX, dT, DPIX, dSa, DPIX, DW, DH, 138, 138, 224, 158);
+    ex.add_wall_rect(dF, DPIX, dT, DPIX, dSa, DPIX, DW, DH, 288, 138, 374, 158);
+    ex.add_salt(dF, DPIX, dT, DPIX, dSa, DPIX, DW, DH, 256, 196, 26);
+    ex.add_salt(dF, DPIX, dT, DPIX, dSa, DPIX, DW, DH, 132, 236, 19);
+    ex.add_salt(dF, DPIX, dT, DPIX, dSa, DPIX, DW, DH, 380, 236, 19);
+  }
   for (const [gx, gy] of goals[pid]) ex.add_food(dF, DPIX, dT, DPIX, dSa, DPIX, DW, DH, gx, gy, 13);
   for (let s = 0; s < 300; s++) {
     ex.physarum_step(dA, DN * 4, dT, DPIX, dS, DPIX, dSa, DPIX, dF, DPIX, dP, DPIX * 4, dM, META, DW, DH, 0, 1000 + s);
@@ -66,7 +85,7 @@ for (let pid = 1; pid <= 4; pid++) {
   const prog = ex.puzzle_progress(dT, DPIX, dF, DPIX, DW, DH, pid) >>> 0;
   const solved = ex.puzzle_solved(dT, DPIX, dF, DPIX, dM, META, DW, DH, pid) >>> 0;
   console.log(`PUZZLE_${pid}_300STEP: prog=${prog}% solved=${solved}`);
-  if (solved !== 0) noAutoWin = false;
+  if (solved !== 0 || prog >= 40) noAutoWin = false;
 }
 const noCornerTrap = maxCornerTrail === 0;
 console.log(`FEED_GROWTH=${beforeFeed}->${afterFeed} EATEN=${eaten} SALT_DEATH=${beforeSalt}->${afterSalt} SALT_CONSUMED=${saltConsumed} NO_CORNER_TRAP_OK=${noCornerTrap} (max=${maxCornerTrail}) NO_300STEP_AUTO_WIN_OK=${noAutoWin}`);

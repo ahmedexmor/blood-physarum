@@ -154,12 +154,12 @@
       paintKind(444, 92, 13, 1);
       paintKind(444, 292, 13, 1);
     } else if (p.id === 4) {
-      // 04 · Toxic Gauntlet: 3 distant sanctuaries behind stone chambers & Salt pools
-      wallRect(138, 138, 220, 156);
-      wallRect(292, 138, 374, 156);
-      paintKind(256, 196, 22, 3);
-      paintKind(132, 236, 15, 3);
-      paintKind(380, 236, 15, 3);
+      // 04 · Toxic Gauntlet: 3 distant sanctuaries behind stone chambers & tighter Salt barrier
+      wallRect(138, 138, 224, 158);
+      wallRect(288, 138, 374, 158);
+      paintKind(256, 196, 26, 3);
+      paintKind(132, 236, 19, 3);
+      paintKind(380, 236, 19, 3);
       paintKind(88, 72, 12, 1);
       paintKind(256, 68, 12, 1);
       paintKind(424, 72, 12, 1);

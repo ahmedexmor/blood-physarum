@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>blood-physarum — Slime-Mold Puzzle Lab (Blood Wasm)</title>
+  <title>blood-physarum — Slime-Mold Lab (Blood Wasm)</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -15,69 +15,74 @@
     <div class="stats">
       <span>MOLD <strong id="moldVal">20.0K</strong></span>
       <span>EATEN <strong id="eatenVal">0</strong></span>
-      <span>DROPS <strong id="dropsVal">0</strong></span>
-      <span>TIME <strong id="timeVal">0.0s</strong></span>
       <span id="techPill" class="tech-pill">Loading Wasm...</span>
     </div>
   </header>
 
-  <section class="progress-wrap">
-    <div class="goal-line">
-      <span id="goalText">Sandbox: Morocco Caravan — paint Feed, Salt, or Walls.</span>
-      <strong id="pctText">FREE PLAY</strong>
-    </div>
-    <div class="bar-track">
-      <div id="barFill" class="bar-fill"></div>
-    </div>
-  </section>
+  <div class="layout">
+    <aside class="sidebar" aria-label="Levels">
+      <div class="side-title">LEVELS</div>
+      <div id="levelList" class="level-list"></div>
+    </aside>
 
-  <main class="stage">
-    <canvas id="c" width="512" height="384"></canvas>
-    <canvas id="cur" width="512" height="384"></canvas>
-    <div id="victory" class="victory">
-      <h2>LEVEL COMPLETE!</h2>
-      <div id="stars" class="stars">★★★</div>
-      <div class="victory-btns">
-        <button type="button" id="vReplay" class="btn-win">REPLAY [R]</button>
-        <button type="button" id="vNext" class="btn-next btn-win">NEXT LEVEL ▸ [N]</button>
+    <div class="play-col">
+      <section class="progress-wrap">
+        <div class="goal-line">
+          <span id="goalText">Sandbox: Morocco Caravan — paint Feed, Salt, or Walls.</span>
+          <strong id="pctText">FREE PLAY</strong>
+        </div>
+        <div class="bar-track">
+          <div id="barFill" class="bar-fill"></div>
+        </div>
+      </section>
+
+      <main class="stage">
+        <canvas id="c" width="512" height="384"></canvas>
+        <canvas id="cur" width="512" height="384"></canvas>
+        <div id="victory" class="victory">
+          <h2>LEVEL COMPLETE</h2>
+          <div class="victory-btns">
+            <button type="button" id="vReplay" class="btn-win">REPLAY [R]</button>
+            <button type="button" id="vNext" class="btn-next btn-win">NEXT LEVEL [N]</button>
+          </div>
+        </div>
+        <div id="extinct" class="victory">
+          <h2>COLONY EXTINCT</h2>
+          <div class="victory-btns">
+            <button type="button" id="eRetry" class="btn-next btn-win">RETRY [R]</button>
+          </div>
+        </div>
+      </main>
+
+      <footer class="dock">
+        <div class="grp">
+          <button type="button" id="bFeed" class="btn-feed active"><span class="hk">[1]</span>FEED</button>
+          <button type="button" id="bSalt" class="btn-salt"><span class="hk">[2]</span>SALT</button>
+          <button type="button" id="bWall" class="btn-wall"><span class="hk">[3]</span>WALL</button>
+        </div>
+        <div class="grp">
+          <button type="button" id="bMute" title="Toggle Sound">SFX ON</button>
+          <button type="button" id="bReset"><span class="hk">[R]</span>RESET</button>
+          <select id="palette" aria-label="Palette">
+            <option value="0">Amber Gold</option>
+            <option value="1">Vellum Ink</option>
+            <option value="2">Copper Lapis</option>
+          </select>
+          <select id="agents" aria-label="Agents">
+            <option value="25000">25K</option>
+            <option value="50000" selected>50K</option>
+            <option value="100000">100K</option>
+          </select>
+        </div>
+      </footer>
+
+      <div class="legend">
+        <span><i class="dot dot-mold"></i>Mold Tendrils</span>
+        <span><i class="dot dot-feed"></i>Feed (Attracts &amp; Grows)</span>
+        <span><i class="dot dot-salt"></i>Salt (Repels &amp; Kills)</span>
+        <span><i class="dot dot-wall"></i>Wall (Drag Rect)</span>
       </div>
     </div>
-    <div id="extinct" class="victory">
-      <h2>COLONY EXTINCT</h2>
-      <div class="victory-btns">
-        <button type="button" id="eRetry" class="btn-next btn-win">RETRY [R]</button>
-      </div>
-    </div>
-  </main>
-
-  <footer class="dock">
-    <div class="grp">
-      <button type="button" id="bFeed" class="btn-feed active"><span class="hk">[1]</span>FEED</button>
-      <button type="button" id="bSalt" class="btn-salt"><span class="hk">[2]</span>SALT</button>
-      <button type="button" id="bWall" class="btn-wall"><span class="hk">[3]</span>WALL</button>
-    </div>
-    <div class="grp">
-      <button type="button" id="bNext" class="btn-next"><span class="hk">[N]</span>LEVEL ▸</button>
-      <button type="button" id="bMute" title="Toggle Sound">SFX ON</button>
-      <button type="button" id="bReset"><span class="hk">[R]</span>RESET</button>
-      <select id="palette" aria-label="Palette">
-        <option value="0">Amber Gold</option>
-        <option value="1">Vellum Ink</option>
-        <option value="2">Copper Lapis</option>
-      </select>
-      <select id="agents" aria-label="Agents">
-        <option value="25000">25K</option>
-        <option value="50000" selected>50K</option>
-        <option value="100000">100K</option>
-      </select>
-    </div>
-  </footer>
-
-  <div class="legend">
-    <span><i class="dot dot-mold"></i>Mold Tendrils</span>
-    <span><i class="dot dot-feed"></i>Feed (Attracts)</span>
-    <span><i class="dot dot-salt"></i>Salt (Repels)</span>
-    <span><i class="dot dot-wall"></i>Wall (Barrier)</span>
   </div>
 
   <script src="sfx.js"></script>

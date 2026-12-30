@@ -3,11 +3,11 @@
 
   const W = 512, H = 384, PIX = W * H;
   const PUZZLES = [
-    { id: 0, badge: "SANDBOX", goal: "Sandbox: Morocco Caravan — paint Feed, Salt, or Walls." },
-    { id: 1, badge: "LEVEL 1/4 · CONNECT", goal: "Connect all 4 green oasis nodes into 1 golden mold network." },
-    { id: 2, badge: "LEVEL 2/4 · SALT MAZE", goal: "Guide mold around crimson Salt barriers from Left to Right using Feed." },
-    { id: 3, badge: "LEVEL 3/4 · SHORTEST PATH", goal: "Guide mold over the short upper bridge instead of the long detour." },
-    { id: 4, badge: "LEVEL 4/4 · STEER CLEAR", goal: "Use Salt to deflect mold around the center hazard into both safe nodes." },
+    { id: 0, label: "Sandbox", badge: "SANDBOX", goal: "Sandbox: Morocco Caravan — paint Feed, Salt, or drag Walls." },
+    { id: 1, label: "01 · Connect", badge: "01 · CONNECT", goal: "Connect all 4 green oasis nodes into 1 golden mold network." },
+    { id: 2, label: "02 · Salt Maze", badge: "02 · SALT MAZE", goal: "Guide mold around crimson Salt barriers from Left to Right using Feed." },
+    { id: 3, label: "03 · Shortest Path", badge: "03 · SHORTEST PATH", goal: "Guide mold over the short upper bridge instead of the long detour." },
+    { id: 4, label: "04 · Steer Clear", badge: "04 · STEER CLEAR", goal: "Use Salt to deflect mold around the center hazard into both safe nodes." },
   ];
 
   const canvas = document.getElementById("c");
@@ -15,21 +15,18 @@
   const curCanvas = document.getElementById("cur");
   const cctx = curCanvas.getContext("2d");
   const lvlBadge = document.getElementById("lvlBadge");
+  const levelListEl = document.getElementById("levelList");
   const moldVal = document.getElementById("moldVal");
   const eatenVal = document.getElementById("eatenVal");
-  const dropsVal = document.getElementById("dropsVal");
-  const timeVal = document.getElementById("timeVal");
   const techPill = document.getElementById("techPill");
   const goalText = document.getElementById("goalText");
   const pctText = document.getElementById("pctText");
   const barFill = document.getElementById("barFill");
   const victory = document.getElementById("victory");
   const extinct = document.getElementById("extinct");
-  const starsEl = document.getElementById("stars");
   const bFeed = document.getElementById("bFeed");
   const bSalt = document.getElementById("bSalt");
   const bWall = document.getElementById("bWall");
-  const bNext = document.getElementById("bNext");
   const bMute = document.getElementById("bMute");
   const bReset = document.getElementById("bReset");
   const vReplay = document.getElementById("vReplay");
@@ -40,7 +37,8 @@
 
   let ex = null, mem = null, wasmBytes = 0, importCount = 0;
   let agentCount = 50000, palette = 0, puzzleIdx = 0, brush = 1;
-  let drops = 0, levelStartAt = performance.now(), levelSolved = false, extinctPlayed = false, lastMold = 0;
+  let levelSolved = false, extinctPlayed = false, lastMold = 0;
+  const solvedIds = new Set();
   let seed = ((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0) || 133742;
   let pAgents = 0, pTrail = 0, pScratch = 0, pSalt = 0, pFood = 0, pPixels = 0, pMeta = 0;
   let nAgentsF32 = 0, nPixelsU8 = PIX * 4, imgData = null;
@@ -51,6 +49,26 @@
   function freshSeed() {
     seed = ((seed + Date.now() + Math.floor(Math.random() * 0xffff)) >>> 0) || 42;
     return seed;
+  }
+
+  function renderLevelList() {
+    while (levelListEl.firstChild) levelListEl.removeChild(levelListEl.firstChild);
+    PUZZLES.forEach((p, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = idx === puzzleIdx ? "lvl-item active" : "lvl-item";
+      const lbl = document.createElement("span");
+      lbl.textContent = p.label;
+      btn.appendChild(lbl);
+      if (solvedIds.has(p.id)) {
+        const chk = document.createElement("span");
+        chk.className = "lvl-check";
+        chk.textContent = "✓";
+        btn.appendChild(chk);
+      }
+      btn.addEventListener("click", () => loadPuzzle(idx));
+      levelListEl.appendChild(btn);
+    });
   }
 
   function allocBuffers(count) {
@@ -90,17 +108,15 @@
   function loadPuzzle(idx) {
     puzzleIdx = idx % PUZZLES.length;
     const p = PUZZLES[puzzleIdx];
-    drops = 0;
     levelSolved = false;
     extinctPlayed = false;
-    levelStartAt = performance.now();
-    dropsVal.textContent = "0";
     victory.classList.remove("show");
     extinct.classList.remove("show");
     lvlBadge.textContent = p.badge;
     goalText.textContent = p.goal;
     barFill.style.width = p.id === 0 ? "100%" : "0%";
     pctText.textContent = p.id === 0 ? "FREE PLAY" : "0%";
+    renderLevelList();
 
     const startAlive = p.id === 0 ? Math.min(20000, agentCount) : Math.min(15000, agentCount);
     lastMold = startAlive;
@@ -173,7 +189,6 @@
         if (activeKind === 1) window.PhysarumSfx.playFeed();
         else if (activeKind === 3) window.PhysarumSfx.playSalt();
       }
-      drops++; dropsVal.textContent = String(drops);
     }
   });
   canvas.addEventListener("pointermove", (e) => {
@@ -185,7 +200,6 @@
         if (activeKind === 1) window.PhysarumSfx.playFeed();
         else if (activeKind === 3) window.PhysarumSfx.playSalt();
       }
-      drops++; dropsVal.textContent = String(drops);
     }
   });
   window.addEventListener("pointerup", () => {
@@ -195,7 +209,6 @@
       const y1 = Math.max(y0 + 5, Math.max(rectY0, curY));
       ex.add_wall_rect(pFood, PIX, pTrail, PIX, pSalt, PIX, W, H, x0 | 0, y0 | 0, x1 | 0, y1 | 0);
       if (window.PhysarumSfx) window.PhysarumSfx.playWall();
-      drops++; dropsVal.textContent = String(drops);
       rectDragging = false;
     }
     drawing = false;
@@ -204,7 +217,6 @@
   bFeed.addEventListener("click", () => setBrush(1));
   bSalt.addEventListener("click", () => setBrush(3));
   bWall.addEventListener("click", () => setBrush(2));
-  bNext.addEventListener("click", () => loadPuzzle(puzzleIdx + 1));
   bMute.addEventListener("click", () => {
     if (!window.PhysarumSfx) return;
     const isMuted = window.PhysarumSfx.toggleMute();
@@ -235,7 +247,6 @@
       drawCursor(now);
     }
     frames++;
-    if (!levelSolved) timeVal.textContent = ((now - levelStartAt) / 1000).toFixed(1) + "s";
     if (now - lastAt >= 400) {
       const fps = Math.round((frames * 1000) / (now - lastAt));
       frames = 0; lastAt = now;
@@ -261,7 +272,8 @@
         pctText.textContent = `${pct}%`;
         if (solved) {
           levelSolved = true;
-          starsEl.textContent = drops <= 12 ? "★★★" : (drops <= 30 ? "★★☆" : "★☆☆");
+          solvedIds.add(pid);
+          renderLevelList();
           victory.classList.add("show");
           if (window.PhysarumSfx) window.PhysarumSfx.playWin();
         }

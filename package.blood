@@ -14,6 +14,7 @@ Package {
             "puzzle_solved",
             "living_agents",
             "food_eaten",
+            "max_agents",
         ],
     },
 }

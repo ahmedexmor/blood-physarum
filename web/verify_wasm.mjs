@@ -19,13 +19,15 @@ const pFood = ex.blood_alloc(PIX, 16) >>> 0;
 const pPixels = ex.blood_alloc(PIX * 4, 16) >>> 0;
 const pMeta = ex.blood_alloc(META * 4, 16) >>> 0;
 
-// 1. Feed consumption + growth
+// 1. Feed consumption + visible >= 2x growth + max_agents() cap check
+const capLimit = ex.max_agents() >>> 0;
 ex.physarum_init(pAgents, N * 4, pTrail, PIX, pScent, PIX, pSalt, PIX, pFood, PIX, pMeta, META, W, H, 10, 111, 8, 8, 0);
 const beforeFeed = ex.living_agents(pMeta, META) >>> 0;
 ex.add_food(pFood, PIX, pTrail, PIX, pSalt, PIX, W, H, 8, 8, 4);
 for (let s = 0; s < 6; s++) ex.physarum_step(pAgents, N * 4, pTrail, PIX, pScratch, PIX, pScent, PIX, pSalt, PIX, pFood, PIX, pPixels, PIX * 4, pMeta, META, W, H, 0, 100 + s);
 const afterFeed = ex.living_agents(pMeta, META) >>> 0;
 const eaten = ex.food_eaten(pMeta, META) >>> 0;
+const growthOk = capLimit === 80000 && afterFeed >= beforeFeed * 2 && afterFeed <= N;
 
 // 2. Salt mortality + attrition
 ex.physarum_init(pAgents, N * 4, pTrail, PIX, pScent, PIX, pSalt, PIX, pFood, PIX, pMeta, META, W, H, 16, 222, 8, 8, 0);
@@ -141,8 +143,8 @@ for (let pid = 1; pid <= 5; pid++) {
   if (solved !== 0 || prog >= 40) noAutoWin = false;
 }
 const noCornerTrap = maxCornerTrail === 0 && cornerPct < 5.0;
-console.log(`FEED_GROWTH=${beforeFeed}->${afterFeed} EATEN=${eaten} SALT_DEATH=${beforeSalt}->${afterSalt} SALT_CONSUMED=${saltConsumed} NO_CORNER_TRAP_OK=${noCornerTrap} NO_300STEP_AUTO_WIN_OK=${noAutoWin}`);
-if (imports.length !== 0 || afterFeed <= beforeFeed || eaten <= 0 || afterSalt >= beforeSalt || !saltConsumed || !mazeScentOk || !foodAttractionOk || !noCornerTrap || !noAutoWin) {
+console.log(`FEED_GROWTH=${beforeFeed}->${afterFeed} MAX_AGENTS=${capLimit} GROWTH_OK=${growthOk} EATEN=${eaten} SALT_DEATH=${beforeSalt}->${afterSalt} SALT_CONSUMED=${saltConsumed} NO_CORNER_TRAP_OK=${noCornerTrap} NO_300STEP_AUTO_WIN_OK=${noAutoWin}`);
+if (imports.length !== 0 || !growthOk || eaten <= 0 || afterSalt >= beforeSalt || !saltConsumed || !mazeScentOk || !foodAttractionOk || !noCornerTrap || !noAutoWin) {
   process.exit(1);
 }
 console.log("WASM_VERIFY_OK");

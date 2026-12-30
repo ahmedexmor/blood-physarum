@@ -7,87 +7,82 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header class="hud-top">
-    <div class="brand">
-      <h1>blood-physarum</h1>
-      <span id="lvlBadge" class="lvl-badge">SANDBOX</span>
-    </div>
-    <div class="stats">
-      <span>MOLD <strong id="moldVal">20.0K</strong></span>
-      <span>EATEN <strong id="eatenVal">0</strong></span>
-      <span id="techPill" class="tech-pill">Loading Wasm...</span>
-    </div>
-  </header>
+  <div class="app">
+    <aside class="rail" aria-label="Controls and levels">
+      <div class="brand">
+        <h1>blood-physarum</h1>
+        <span id="techBadge" class="micro-badge">Wasm · 0 imp</span>
+      </div>
 
-  <div class="layout">
-    <aside class="sidebar" aria-label="Levels">
-      <div class="side-title">LEVELS</div>
-      <div id="levelList" class="level-list"></div>
+      <div class="rail-sec">
+        <div class="rail-label">LEVELS</div>
+        <nav id="levelList" class="level-list"></nav>
+      </div>
+
+      <div class="rail-sec biomass">
+        <div class="rail-row">
+          <span class="rail-label">BIOMASS</span>
+          <strong id="moldVal">12.0K / 80K</strong>
+        </div>
+        <div class="bio-track"><div id="bioFill" class="bio-fill"></div></div>
+        <div class="rail-row eaten-row">
+          <span class="rail-label">EATEN</span>
+          <strong id="eatenVal">0</strong>
+        </div>
+      </div>
+
+      <div class="rail-foot">
+        <span id="fpsVal" class="fps-readout">-- FPS</span>
+        <span id="lvlBadge" class="lvl-pill">SANDBOX</span>
+      </div>
     </aside>
 
-    <div class="play-col">
-      <section class="progress-wrap">
-        <div class="goal-line">
-          <span id="goalText">Sandbox: Morocco Caravan — paint Feed, Salt, or Walls.</span>
-          <strong id="pctText">FREE PLAY</strong>
-        </div>
-        <div class="bar-track">
-          <div id="barFill" class="bar-fill"></div>
-        </div>
-      </section>
-
-      <main class="stage">
+    <main class="workspace">
+      <div class="dish-wrap">
         <canvas id="c" width="512" height="384"></canvas>
         <canvas id="cur" width="512" height="384"></canvas>
-        <div id="victory" class="victory">
+
+        <div id="goalPill" class="goal-pill hidden">
+          <span id="goalText"></span>
+          <div class="goal-bar"><div id="barFill" class="bar-fill"></div></div>
+          <strong id="pctText">0%</strong>
+        </div>
+
+        <div id="victory" class="overlay">
           <h2>LEVEL COMPLETE</h2>
-          <div class="victory-btns">
+          <div class="overlay-btns">
             <button type="button" id="vReplay" class="btn-win">REPLAY [R]</button>
-            <button type="button" id="vNext" class="btn-next btn-win">NEXT LEVEL [N]</button>
+            <button type="button" id="vNext" class="btn-next btn-win">NEXT [N]</button>
           </div>
         </div>
-        <div id="extinct" class="victory">
+        <div id="extinct" class="overlay">
           <h2>COLONY EXTINCT</h2>
-          <div class="victory-btns">
+          <div class="overlay-btns">
             <button type="button" id="eRetry" class="btn-next btn-win">RETRY [R]</button>
           </div>
         </div>
-      </main>
+      </div>
 
       <footer class="dock">
-        <div class="grp">
-          <button type="button" id="bFeed" class="btn-feed active"><span class="hk">[1]</span>FEED</button>
-          <button type="button" id="bSalt" class="btn-salt"><span class="hk">[2]</span>SALT</button>
-          <button type="button" id="bWall" class="btn-wall"><span class="hk">[3]</span>WALL</button>
-        </div>
-        <div class="grp">
-          <label class="speed-ctl" for="speed">
-            <span class="hk">SPEED</span>
-            <input id="speed" type="range" min="0.10" max="1.0" step="0.05" value="1.0">
-            <strong id="speedVal">1.0×</strong>
-          </label>
-          <button type="button" id="bMute" title="Toggle Sound">SFX ON</button>
-          <button type="button" id="bReset"><span class="hk">[R]</span>RESET</button>
-          <select id="palette" aria-label="Palette">
-            <option value="0">Amber Gold</option>
-            <option value="1">Vellum Ink</option>
-            <option value="2">Copper Lapis</option>
-          </select>
-          <select id="agents" aria-label="Agents">
-            <option value="25000">25K</option>
-            <option value="50000" selected>50K</option>
-            <option value="100000">100K</option>
-          </select>
-        </div>
+        <button type="button" id="bFeed" class="tool btn-feed active"><span class="hk">1</span>Feed</button>
+        <button type="button" id="bSalt" class="tool btn-salt"><span class="hk">2</span>Salt</button>
+        <button type="button" id="bWall" class="tool btn-wall"><span class="hk">3</span>Wall</button>
+        <span class="sep"></span>
+        <label class="speed-ctl" for="speed">
+          <span>Speed</span>
+          <input id="speed" type="range" min="0.10" max="1.0" step="0.05" value="1.0">
+          <strong id="speedVal">1.0×</strong>
+        </label>
+        <span class="sep"></span>
+        <select id="palette" aria-label="Palette">
+          <option value="0">Amber Gold</option>
+          <option value="1">Vellum Ink</option>
+          <option value="2">Copper Lapis</option>
+        </select>
+        <button type="button" id="bMute" class="tool">SFX</button>
+        <button type="button" id="bReset" class="tool"><span class="hk">R</span>Reset</button>
       </footer>
-
-      <div class="legend">
-        <span><i class="dot dot-mold"></i>Mold Tendrils</span>
-        <span><i class="dot dot-feed"></i>Feed (Attracts &amp; Grows)</span>
-        <span><i class="dot dot-salt"></i>Salt (Repels &amp; Kills)</span>
-        <span><i class="dot dot-wall"></i>Wall (Drag Rect)</span>
-      </div>
-    </div>
+    </main>
   </div>
 
   <script src="sfx.js"></script>

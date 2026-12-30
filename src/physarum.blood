@@ -60,6 +60,11 @@ priv fn sense_at(trail: [f32], scent: [f32], salt: [f32], food: [u8], width: u32
     trail[idx] + 1.9 * scent[idx] - 4.0 * salt[idx]
 }
 
+@export("max_agents")
+pub fn max_agents() -> u32 {
+    80000u32
+}
+
 @export("living_agents")
 pub fn living_agents(meta: [u32]) -> u32 {
     if meta.len() > 0u64 { meta[0u64] } else { 0u32 }
@@ -527,16 +532,24 @@ pub fn physarum_step(
                 if cell >= 1u8 && cell <= 100u8 {
                     food[pidx] = cell - 1u8
                     eaten += 1u32
-                    if cap > 0u64 {
-                        let sbase = spawn_cur * 4u64
-                        if agents[sbase + 3u64] <= 0.0 {
-                            agents[sbase] = nx
-                            agents[sbase + 1u64] = ny
-                            agents[sbase + 2u64] = rv * 6.2831853 - 3.1415927
-                            agents[sbase + 3u64] = 0.90 + rv * 0.42
-                            alive += 1u32
+                    let max_cap = if cap < 80000u64 { cap } else { 80000u64 }
+                    if max_cap > 0u64 {
+                        let spawned: u64 = 0u64
+                        let probes: u64 = 0u64
+                        while spawned < 3u64 && probes < 8u64 && alive.to_u64() < max_cap {
+                            let sbase = spawn_cur * 4u64
+                            spawn_cur = (spawn_cur + 1u64) % max_cap
+                            probes += 1u64
+                            if agents[sbase + 3u64] <= 0.0 {
+                                let brv = (xorshift32(mut rng) & 1023u32).to_f32() / 1023.0
+                                agents[sbase] = nx
+                                agents[sbase + 1u64] = ny
+                                agents[sbase + 2u64] = brv * 6.2831853 - 3.1415927
+                                agents[sbase + 3u64] = 0.90 + brv * 0.42
+                                alive += 1u32
+                                spawned += 1u64
+                            }
                         }
-                        spawn_cur = (spawn_cur + 1u64) % cap
                     }
                 }
             }

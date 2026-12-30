@@ -3,11 +3,12 @@
 
   const W = 512, H = 384, PIX = W * H;
   const PUZZLES = [
-    { id: 0, label: "Sandbox", badge: "SANDBOX", goal: "Sandbox: Morocco Caravan — paint Feed, Salt, or drag Walls." },
-    { id: 1, label: "01 · The Maze", badge: "01 · THE MAZE", goal: "Guide mold from the top-left Nest through the S-corridor to the bottom-right Goal." },
-    { id: 2, label: "02 · Salt Trench", badge: "02 · SALT TRENCH", goal: "Detour around the lethal Salt gap (or grow biomass to chew through) to reach the right Goal." },
-    { id: 3, label: "03 · Split Bridges", badge: "03 · SPLIT BRIDGES", goal: "Split the mold using Feed & Walls so strong veins reach BOTH right Goals." },
-    { id: 4, label: "04 · Toxic Gauntlet", badge: "04 · TOXIC GAUNTLET", goal: "Reach all 3 distant Goal Sanctuaries behind the Stone chambers & Salt pools." },
+    { id: 0, label: "Sandbox", badge: "SANDBOX", goal: "Sandbox: Morocco Caravan — paint delicate Feed blobs, granular Salt, or drag Stone walls." },
+    { id: 1, label: "01 · The Labyrinth", badge: "01 · THE LABYRINTH", goal: "Navigate the 5-wall Nakagaki maze with 2 dead-end traps to reach the bottom-right sanctuary." },
+    { id: 2, label: "02 · Salt Bottleneck", badge: "02 · SALT BOTTLENECK", goal: "Bypass the lethal Salt plug via the stealth upper corridor (or grow biomass to breach it)." },
+    { id: 3, label: "03 · Twin Fork", badge: "03 · TWIN FORK", goal: "Split living veins around the central island, baffles & Salt guard to feed BOTH sanctuaries." },
+    { id: 4, label: "04 · Toxic Gauntlet", badge: "04 · TOXIC GAUNTLET", goal: "Reach all 3 chambered sanctuaries behind staggered stone baffles & Salt pools." },
+    { id: 5, label: "05 · Spiral Vault", badge: "05 · SPIRAL VAULT", goal: "Thread the coiling stone spiral — or risk the Salt shortcut — to feed the hidden central oasis." },
   ];
 
   const canvas = document.getElementById("c");
@@ -132,39 +133,60 @@
     else if (p.id === 2) { nx = 66; ny = 192; nr = 14; }
     else if (p.id === 3) { nx = 66; ny = 192; nr = 14; }
     else if (p.id === 4) { nx = 256; ny = 336; nr = 14; }
+    else if (p.id === 5) { nx = 54; ny = 334; nr = 14; }
     ex.reset_sim(pAgents, nAgentsF32, pTrail, PIX, pScent, PIX, pSalt, PIX, pFood, PIX, pMeta, META_U32, W, H, startAlive, freshSeed(), nx, ny, nr);
 
     if (p.id === 0) {
-      for (const [x, y, r] of [[235, 62, 10], [192, 146, 11], [152, 190, 13], [305, 148, 11], [182, 272, 12], [118, 326, 9], [412, 122, 9]]) paintKind(x, y, r, 1);
+      for (const [x, y, r] of [[235, 62, 6], [192, 146, 6], [152, 190, 7], [305, 148, 6], [182, 272, 7], [118, 326, 5], [412, 122, 5]]) paintKind(x, y, r, 1);
     } else if (p.id === 1) {
-      // 01 · The Maze: 3-wall S-corridor with a dead-end trap
-      wallRect(140, 0, 158, 286);
-      wallRect(262, 98, 280, 383);
-      wallRect(378, 0, 396, 270);
-      wallRect(158, 130, 214, 146); // dead-end decoy lip
-      paintKind(446, 318, 13, 1);
+      // 01 · The Labyrinth: 5-wall multi-turn Nakagaki maze with 2 dead-end traps
+      wallRect(122, 0, 138, 286);
+      wallRect(208, 96, 224, 383);
+      wallRect(298, 0, 314, 290);
+      wallRect(386, 92, 402, 383);
+      wallRect(138, 132, 186, 146); // dead-end trap #1
+      wallRect(314, 228, 366, 242); // dead-end trap #2
+      paintKind(446, 318, 9, 1);
     } else if (p.id === 2) {
-      // 02 · Salt Trench: wall w/ lethal Salt direct gap + clean upper detour
-      wallRect(236, 108, 256, 156);
-      wallRect(236, 228, 256, 383);
-      linePaint(246, 160, 246, 224, 15, 3);
-      paintKind(444, 192, 13, 1);
+      // 02 · Salt Bottleneck: double-wall choke w/ lethal Salt plug vs winding stealth corridor
+      wallRect(204, 108, 222, 156);
+      wallRect(204, 228, 222, 383);
+      wallRect(284, 0, 302, 162);
+      wallRect(284, 226, 302, 290);
+      linePaint(213, 160, 213, 224, 11, 3);
+      paintKind(252, 92, 8, 3);
+      paintKind(444, 192, 9, 1);
     } else if (p.id === 3) {
-      // 03 · Split Bridges: central wall + Salt hazard -> 2 distant goals
-      wallRect(220, 148, 340, 236);
-      paintKind(182, 192, 18, 3);
-      paintKind(444, 92, 13, 1);
-      paintKind(444, 292, 13, 1);
+      // 03 · Twin Fork: central island + staggered baffles + Salt guard -> 2 sanctuaries
+      wallRect(216, 144, 336, 240);
+      wallRect(156, 62, 172, 134);
+      wallRect(156, 250, 172, 322);
+      paintKind(188, 192, 12, 3);
+      paintKind(444, 92, 9, 1);
+      paintKind(444, 292, 9, 1);
     } else if (p.id === 4) {
-      // 04 · Toxic Gauntlet: 3 distant sanctuaries behind stone chambers & tighter Salt barrier
-      wallRect(138, 138, 224, 158);
-      wallRect(288, 138, 374, 158);
-      paintKind(256, 196, 26, 3);
-      paintKind(132, 236, 19, 3);
-      paintKind(380, 236, 19, 3);
-      paintKind(88, 72, 12, 1);
-      paintKind(256, 68, 12, 1);
-      paintKind(424, 72, 12, 1);
+      // 04 · Toxic Gauntlet: 3 chambered sanctuaries behind staggered baffles & Salt pools
+      wallRect(128, 132, 220, 150);
+      wallRect(292, 132, 384, 150);
+      wallRect(172, 224, 188, 286);
+      wallRect(324, 224, 340, 286);
+      paintKind(256, 192, 18, 3);
+      paintKind(124, 246, 14, 3);
+      paintKind(388, 246, 14, 3);
+      paintKind(88, 72, 9, 1);
+      paintKind(256, 68, 9, 1);
+      paintKind(424, 72, 9, 1);
+    } else if (p.id === 5) {
+      // 05 · Spiral Vault: coiling stone spiral with a thin Salt shortcut into the hidden center oasis
+      wallRect(96, 52, 434, 68);
+      wallRect(418, 52, 434, 326);
+      wallRect(142, 310, 434, 326);
+      wallRect(142, 114, 158, 326);
+      wallRect(142, 114, 366, 130);
+      wallRect(350, 114, 366, 254);
+      wallRect(204, 238, 366, 254);
+      paintKind(150, 192, 9, 3); // risky Salt breach shortcut
+      paintKind(256, 192, 9, 1);
     }
   }
 
@@ -208,7 +230,7 @@
       rectX0 = curX;
       rectY0 = curY;
     } else {
-      paintKind(curX, curY, 9, activeKind);
+      paintKind(curX, curY, 5, activeKind);
       if (window.PhysarumSfx) {
         if (activeKind === 1) window.PhysarumSfx.playFeed();
         else if (activeKind === 3) window.PhysarumSfx.playSalt();
@@ -219,7 +241,7 @@
     curInside = true;
     [curX, curY] = pos(e);
     if (drawing && !rectDragging) {
-      paintKind(curX, curY, 8, activeKind);
+      paintKind(curX, curY, 5, activeKind);
       if (window.PhysarumSfx) {
         if (activeKind === 1) window.PhysarumSfx.playFeed();
         else if (activeKind === 3) window.PhysarumSfx.playSalt();

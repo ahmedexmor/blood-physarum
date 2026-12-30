@@ -41,7 +41,7 @@ priv fn fast_cos(angle: f32) -> f32 {
     fast_sin(angle + 1.5707963)
 }
 
-/// Net chemotaxis signal: local trail + 3.0 * long-range food scent - 4.0 * salt repellent.
+/// Net chemotaxis signal: local trail + 1.45 * organic food scent - 4.0 * salt repellent.
 priv fn sense_at(trail: [f32], scent: [f32], salt: [f32], food: [u8], width: u32, height: u32, fx: f32, fy: f32) -> f32 {
     let wf = width.to_f32()
     let hf = height.to_f32()
@@ -57,7 +57,7 @@ priv fn sense_at(trail: [f32], scent: [f32], salt: [f32], food: [u8], width: u32
     let cell = food[idx]
     if cell == 200u8 { return -2.5 }
     if cell >= 201u8 { return -8.0 }
-    trail[idx] + 3.0 * scent[idx] - 4.0 * salt[idx]
+    trail[idx] + 1.9 * scent[idx] - 4.0 * salt[idx]
 }
 
 @export("living_agents")
@@ -219,9 +219,14 @@ pub fn physarum_paint(
                         if idx < trail.len() { trail[idx] = 1.65 }
                         if idx < salt.len() { salt[idx] = 0.0 }
                     } else if kind == 3u8 {
-                        food[idx] = 255u8
-                        if idx < salt.len() { salt[idx] = 1.45 }
-                        if idx < trail.len() { trail[idx] = 0.0 }
+                        // Organic granular scatter on the outer rim, solid lethal core inside
+                        let d2 = dx * dx + dy * dy
+                        let h = ((x * 73856093) ^ (y * 19349663)) & 7
+                        if d2 * 100 <= r2 * 58 || h < 5 {
+                            food[idx] = 255u8
+                            if idx < salt.len() { salt[idx] = 1.45 }
+                            if idx < trail.len() { trail[idx] = 0.0 }
+                        }
                     } else if kind == 2u8 {
                         food[idx] = 200u8
                         if idx < trail.len() { trail[idx] = 0.0 }
@@ -346,10 +351,10 @@ priv fn write_pixel(mut pixels: [u8], idx: u64, val: f32, scv: f32, sv: f32, cel
     pixels[p + 3u64] = 255u8
 }
 
-/// Diffuse the nutrient scent field around Stone walls (4-neighbor, slow decay 0.996).
+/// Diffuse the nutrient scent field around Stone walls (4-neighbor, natural decay 0.988).
 priv fn diffuse_scent_pass(mut scent: [f32], mut scratch: [f32], food: [u8], w: u64, h: u64) {
-    let decay: f32 = 0.996
-    let wave: f32 = 0.965
+    let decay: f32 = 0.988
+    let wave: f32 = 0.955
     for y in 0..h {
         let row = y * w
         let rim_y = y < 4u64 || y >= h - 4u64
@@ -411,8 +416,8 @@ pub fn physarum_step(
     let deposit: f32 = 0.28
     let rng = if seed == 0u32 { 987654321u32 } else { seed }
 
-    // 0. Propagate long-range Food scent AROUND stone walls (3 fast passes/frame)
-    for _p in 0..3 {
+    // 0. Propagate organic Food scent AROUND stone walls (2 natural passes/frame)
+    for _p in 0..2 {
         diffuse_scent_pass(mut scent, mut scratch, food, w, h)
     }
 
@@ -431,13 +436,17 @@ pub fn physarum_step(
         let py = agents[base + 1u64]
         let ang = wrap_angle(agents[base + 2u64])
 
-        let sf = sense_at(trail, scent, salt, food, width, height, px + fast_cos(ang) * sensor_dist, py + fast_sin(ang) * sensor_dist)
-        let sl = sense_at(trail, scent, salt, food, width, height, px + fast_cos(ang - sensor_ang) * sensor_dist, py + fast_sin(ang - sensor_ang) * sensor_dist)
-        let sr = sense_at(trail, scent, salt, food, width, height, px + fast_cos(ang + sensor_ang) * sensor_dist, py + fast_sin(ang + sensor_ang) * sensor_dist)
+        // Stochastic sensor noise (±0.13) so tendrils branch & probe organically (not GPS-robotic)
+        let nf = ((xorshift32(mut rng) & 1023u32).to_f32() / 1023.0 - 0.5) * 0.26
+        let nl = ((xorshift32(mut rng) & 1023u32).to_f32() / 1023.0 - 0.5) * 0.26
+        let nr = ((xorshift32(mut rng) & 1023u32).to_f32() / 1023.0 - 0.5) * 0.26
+        let sf = sense_at(trail, scent, salt, food, width, height, px + fast_cos(ang) * sensor_dist, py + fast_sin(ang) * sensor_dist) + nf
+        let sl = sense_at(trail, scent, salt, food, width, height, px + fast_cos(ang - sensor_ang) * sensor_dist, py + fast_sin(ang - sensor_ang) * sensor_dist) + nl
+        let sr = sense_at(trail, scent, salt, food, width, height, px + fast_cos(ang + sensor_ang) * sensor_dist, py + fast_sin(ang + sensor_ang) * sensor_dist) + nr
 
         let rv = (xorshift32(mut rng) & 1023u32).to_f32() / 1023.0
         if sf > sl && sf > sr {
-            // Stay on scent/pheromone highway
+            // Stay near scent/pheromone highway (single organic wander applied below)
         } else if sf < sl && sf < sr {
             ang = ang + (rv - 0.5) * 2.0 * turn_ang
         } else if sl > sr {
@@ -446,8 +455,10 @@ pub fn physarum_step(
             ang = ang + turn_ang * (0.7 + 0.3 * rv)
         } else {
             // Zero-gradient tie: unbiased organic exploration (no straight-line wall pileup!)
-            ang = ang + (rv - 0.5) * 0.28
+            ang = ang + (rv - 0.5) * 0.32
         }
+        // Single biological wander jitter (±0.07 rad)
+        ang = ang + (((xorshift32(mut rng) & 1023u32).to_f32() / 1023.0) - 0.5) * 0.14
 
         let vx = fast_cos(ang) * step_len * spd
         let vy = fast_sin(ang) * step_len * spd

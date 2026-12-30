@@ -7,7 +7,7 @@
     cctx.fillStyle = "rgba(34, 197, 94, 0.16)";
     cctx.lineWidth = 1.6;
     cctx.beginPath();
-    cctx.arc(x, y, 9, 0, Math.PI * 2);
+    cctx.arc(x, y, 5, 0, Math.PI * 2);
     cctx.fill();
     cctx.stroke();
 
@@ -55,7 +55,7 @@
     cctx.fillStyle = "rgba(239, 68, 68, 0.16)";
     cctx.lineWidth = 1.6;
     cctx.beginPath();
-    cctx.arc(x, y, 9, 0, Math.PI * 2);
+    cctx.arc(x, y, 5, 0, Math.PI * 2);
     cctx.fill();
     cctx.stroke();
 

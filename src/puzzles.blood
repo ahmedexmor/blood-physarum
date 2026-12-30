@@ -82,25 +82,28 @@ priv fn goal_eaten_pct(trail: [f32], food: [u8], width: u32, height: u32, cx: i3
     eat_pct.to_u32()
 }
 
-/// Evaluate live goal-eating progress (0..100) for puzzles 1..4 (all goals >= 24px inset).
+/// Evaluate live goal-eating progress (0..100) for puzzles 1..5 (all goals >= 24px inset).
 @export("puzzle_progress")
 pub fn puzzle_progress(trail: [f32], food: [u8], width: u32, height: u32, puzzle_id: u32) -> u32 {
     if puzzle_id == 1u32 {
-        return goal_eaten_pct(trail, food, width, height, 446, 318, 10)
+        return goal_eaten_pct(trail, food, width, height, 446, 318, 8)
     }
     if puzzle_id == 2u32 {
-        return goal_eaten_pct(trail, food, width, height, 444, 192, 10)
+        return goal_eaten_pct(trail, food, width, height, 444, 192, 8)
     }
     if puzzle_id == 3u32 {
-        let g1 = goal_eaten_pct(trail, food, width, height, 444, 92, 10)
-        let g2 = goal_eaten_pct(trail, food, width, height, 444, 292, 10)
+        let g1 = goal_eaten_pct(trail, food, width, height, 444, 92, 8)
+        let g2 = goal_eaten_pct(trail, food, width, height, 444, 292, 8)
         return (g1 + g2) / 2u32
     }
     if puzzle_id == 4u32 {
-        let s1 = goal_eaten_pct(trail, food, width, height, 88, 72, 10)
-        let s2 = goal_eaten_pct(trail, food, width, height, 256, 68, 10)
-        let s3 = goal_eaten_pct(trail, food, width, height, 424, 72, 10)
+        let s1 = goal_eaten_pct(trail, food, width, height, 88, 72, 8)
+        let s2 = goal_eaten_pct(trail, food, width, height, 256, 68, 8)
+        let s3 = goal_eaten_pct(trail, food, width, height, 424, 72, 8)
         return (s1 + s2 + s3) / 3u32
+    }
+    if puzzle_id == 5u32 {
+        return goal_eaten_pct(trail, food, width, height, 256, 192, 8)
     }
     0u32
 }

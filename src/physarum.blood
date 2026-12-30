@@ -83,6 +83,9 @@ pub fn physarum_init(
     height: u32,
     initial_alive: u32,
     seed: u32,
+    nest_x: f32,
+    nest_y: f32,
+    nest_r: f32,
 ) -> u32 {
     for i in 0..trail.len() { trail[i] = 0.0 }
     for i in 0..salt.len() { salt[i] = 0.0 }
@@ -96,9 +99,10 @@ pub fn physarum_init(
     let two_pi: f32 = 6.2831853
     let wf = width.to_f32()
     let hf = height.to_f32()
+    let use_nest = nest_r > 0.5
     let base_r = (if width < height { width } else { height }).to_f32() * 0.24
 
-    // Semi-random organic multi-cluster spawn
+    // Semi-random organic multi-cluster spawn (Sandbox only when nest_r <= 0.5)
     let c0x = wf * (0.34 + ((xorshift32(mut rng) & 1023u32).to_f32() / 1023.0) * 0.32)
     let c0y = hf * (0.34 + ((xorshift32(mut rng) & 1023u32).to_f32() / 1023.0) * 0.32)
     let c1x = wf * (0.30 + ((xorshift32(mut rng) & 1023u32).to_f32() / 1023.0) * 0.40)
@@ -112,20 +116,31 @@ pub fn physarum_init(
             let u1 = (xorshift32(mut rng) & 65535u32).to_f32() / 65535.0
             let u2 = (xorshift32(mut rng) & 65535u32).to_f32() / 65535.0
             let u3 = (xorshift32(mut rng) & 65535u32).to_f32() / 65535.0
-            let pick = i % 3u64
-            let hx = if pick == 0u64 { c0x } else if pick == 1u64 { c1x } else { c2x }
-            let hy = if pick == 0u64 { c0y } else if pick == 1u64 { c1y } else { c2y }
             let theta = u1 * two_pi
-            let rad = base_r * (0.12 + 0.88 * u2)
-            let px = hx + fast_cos(theta) * rad
-            let py = hy + fast_sin(theta) * rad
+            let px: f32 = 0.0
+            let py: f32 = 0.0
+            let ang: f32 = 0.0
+            if use_nest {
+                let rad = nest_r * u2
+                px = nest_x + fast_cos(theta) * rad
+                py = nest_y + fast_sin(theta) * rad
+                ang = theta + (u3 - 0.5) * 0.9
+            } else {
+                let pick = i % 3u64
+                let hx = if pick == 0u64 { c0x } else if pick == 1u64 { c1x } else { c2x }
+                let hy = if pick == 0u64 { c0y } else if pick == 1u64 { c1y } else { c2y }
+                let rad = base_r * (0.12 + 0.88 * u2)
+                px = hx + fast_cos(theta) * rad
+                py = hy + fast_sin(theta) * rad
+                ang = theta + 3.1415927 + (u3 - 0.5) * 1.15
+            }
             if px < 4.0 { px = 4.0 }
             if px >= wf - 4.0 { px = wf - 4.0 }
             if py < 4.0 { py = 4.0 }
             if py >= hf - 4.0 { py = hf - 4.0 }
             agents[base] = px
             agents[base + 1u64] = py
-            agents[base + 2u64] = theta + 3.1415927 + (u3 - 0.5) * 1.15
+            agents[base + 2u64] = ang
             agents[base + 3u64] = 0.88 + u3 * 0.48
         } else {
             agents[base] = 0.0
@@ -141,6 +156,10 @@ pub fn physarum_init(
         meta[2u64] = 0u32
         meta[3u64] = alive_target.to_u32()
     }
+    if meta.len() >= 6u64 {
+        meta[4u64] = 0u32
+        meta[5u64] = 0u32
+    }
     alive_target.to_u32()
 }
 
@@ -155,8 +174,11 @@ pub fn reset_sim(
     height: u32,
     initial_alive: u32,
     seed: u32,
+    nest_x: f32,
+    nest_y: f32,
+    nest_r: f32,
 ) -> u32 {
-    physarum_init(mut agents, mut trail, mut salt, mut food, mut meta, width, height, initial_alive, seed)
+    physarum_init(mut agents, mut trail, mut salt, mut food, mut meta, width, height, initial_alive, seed, nest_x, nest_y, nest_r)
 }
 
 @export("physarum_paint")

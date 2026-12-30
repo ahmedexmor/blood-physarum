@@ -35,9 +35,12 @@
   const eRetry = document.getElementById("eRetry");
   const paletteSel = document.getElementById("palette");
   const agentsSel = document.getElementById("agents");
+  const speedInput = document.getElementById("speed");
+  const speedVal = document.getElementById("speedVal");
 
   let ex = null, mem = null, wasmBytes = 0, importCount = 0;
   let agentCount = 50000, palette = 0, puzzleIdx = 0, brush = 1;
+  let simSpeed = 1.0, speedAccum = 0.0;
   let levelSolved = false, extinctPlayed = false, lastMold = 0;
   const solvedIds = new Set();
   let seed = ((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0) || 133742;
@@ -274,6 +277,10 @@
   eRetry.addEventListener("click", () => loadPuzzle(puzzleIdx));
   paletteSel.addEventListener("change", () => { palette = parseInt(paletteSel.value, 10) || 0; });
   agentsSel.addEventListener("change", () => allocBuffers(parseInt(agentsSel.value, 10) || 50000));
+  speedInput.addEventListener("input", () => {
+    simSpeed = Math.max(0.25, Math.min(4.0, parseFloat(speedInput.value) || 1.0));
+    speedVal.textContent = `${simSpeed.toFixed(simSpeed % 0.5 === 0 ? 1 : 2)}×`;
+  });
   window.addEventListener("keydown", (e) => {
     if (e.key === "1") setBrush(1);
     else if (e.key === "2") setBrush(3);
@@ -285,11 +292,19 @@
   let frames = 0, lastAt = performance.now();
   function frame(now) {
     if (ex) {
-      seed = (seed + 1) >>> 0;
-      ex.physarum_step(pAgents, nAgentsF32, pTrail, PIX, pScratch, PIX, pScent, PIX, pSalt, PIX, pFood, PIX, pPixels, nPixelsU8, pMeta, META_U32, W, H, palette >>> 0, seed);
-      if (!imgData) imgData = ctx.createImageData(W, H);
-      imgData.data.set(new Uint8ClampedArray(mem.buffer, pPixels, nPixelsU8));
-      ctx.putImageData(imgData, 0, 0);
+      speedAccum += simSpeed;
+      let steps = Math.floor(speedAccum);
+      if (steps > 4) steps = 4;
+      speedAccum -= steps;
+      for (let i = 0; i < steps; i++) {
+        seed = (seed + 1) >>> 0;
+        ex.physarum_step(pAgents, nAgentsF32, pTrail, PIX, pScratch, PIX, pScent, PIX, pSalt, PIX, pFood, PIX, pPixels, nPixelsU8, pMeta, META_U32, W, H, palette >>> 0, seed);
+      }
+      if (steps > 0 || !imgData) {
+        if (!imgData) imgData = ctx.createImageData(W, H);
+        imgData.data.set(new Uint8ClampedArray(mem.buffer, pPixels, nPixelsU8));
+        ctx.putImageData(imgData, 0, 0);
+      }
       drawCursor(now);
     }
     frames++;

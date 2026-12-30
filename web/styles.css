@@ -224,6 +224,30 @@ button:active { transform: translateY(1px); }
 .btn-wall.active { background: var(--stone); color: #0F172A; border-color: var(--stone); box-shadow: 0 0 14px rgba(203, 213, 225, 0.28); }
 .btn-next { background: var(--amber); color: #12100E; border-color: var(--amber); }
 .btn-win { padding: 13px 26px; font-size: 17px; }
+.speed-ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  background: #26201A;
+  border: 2px solid var(--border);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--muted);
+}
+.speed-ctl input[type="range"] {
+  width: 84px;
+  accent-color: var(--amber);
+  cursor: pointer;
+}
+.speed-ctl strong {
+  min-width: 34px;
+  text-align: right;
+  color: var(--ink);
+  font-size: 13px;
+}
 .legend {
   width: 100%;
   display: flex;

@@ -3,138 +3,74 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>blood-physarum — Feed, Salt &amp; Slime-Mold Puzzles (Blood Wasm)</title>
-  <style>
-    :root {
-      --bg: #12100E;
-      --panel: #1B1714;
-      --border: #332B24;
-      --ink: #F2E8D5;
-      --muted: #A99B84;
-      --amber: #D99B38;
-      --crimson: #B83C32;
-      --green: #4C8C5E;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      background: var(--bg);
-      color: var(--ink);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: 16px 14px 24px;
-      gap: 10px;
-    }
-    .top {
-      width: 100%;
-      max-width: 960px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 8px;
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 8px;
-    }
-    h1 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: 23px; font-weight: 700; }
-    .hud { font-size: 11.5px; color: var(--amber); }
-    .goal {
-      width: 100%;
-      max-width: 960px;
-      font-size: 12px;
-      color: var(--muted);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-    .badge {
-      font-size: 11px;
-      font-weight: 700;
-      padding: 2px 9px;
-      border-radius: 99px;
-      border: 1px solid var(--border);
-      color: var(--amber);
-      background: var(--panel);
-    }
-    .badge.solved { color: #F2E8D5; background: var(--green); border-color: var(--green); }
-    .stage {
-      width: 100%;
-      max-width: 960px;
-      background: #0B0908;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      overflow: hidden;
-      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
-    }
-    canvas { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; cursor: crosshair; touch-action: none; }
-    .bar {
-      width: 100%;
-      max-width: 960px;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 12px;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-      justify-content: space-between;
-    }
-    .grp { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-    button, select {
-      font: inherit;
-      font-size: 12px;
-      color: var(--ink);
-      background: #241F1A;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 6px 12px;
-      cursor: pointer;
-    }
-    button:hover { border-color: var(--amber); }
-    button.active-feed { background: var(--amber); color: #12100E; border-color: var(--amber); font-weight: 700; }
-    button.active-salt { background: var(--crimson); color: #F2E8D5; border-color: var(--crimson); font-weight: 700; }
-    button.active-wall { background: #6E655A; color: #F2E8D5; border-color: #6E655A; font-weight: 700; }
-    button.puzzle-btn { border-color: var(--amber); color: var(--amber); font-weight: 700; }
-  </style>
+  <title>blood-physarum — Slime-Mold Puzzle Lab (Blood Wasm)</title>
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="top">
-    <h1>blood-physarum</h1>
-    <div id="hud" class="hud">Loading pure Blood v0.0.28 Wasm...</div>
-  </div>
-  <div class="goal">
-    <span id="goalText">Sandbox: Morocco Caravan network — paint Feed (attracts) or Salt (repels) or Walls.</span>
-    <span id="badge" class="badge">SANDBOX</span>
-  </div>
-  <div class="stage">
+  <header class="hud-top">
+    <div class="brand">
+      <h1>blood-physarum</h1>
+      <span id="lvlBadge" class="lvl-badge">SANDBOX</span>
+    </div>
+    <div class="stats">
+      <span>DROPS <strong id="dropsVal">0</strong></span>
+      <span>TIME <strong id="timeVal">0.0s</strong></span>
+      <span id="techPill" class="tech-pill">Loading Wasm...</span>
+    </div>
+  </header>
+
+  <section class="progress-wrap">
+    <div class="goal-line">
+      <span id="goalText">Sandbox: Morocco Caravan — paint Feed, Salt, or Walls.</span>
+      <strong id="pctText">FREE PLAY</strong>
+    </div>
+    <div class="bar-track">
+      <div id="barFill" class="bar-fill"></div>
+    </div>
+  </section>
+
+  <main class="stage">
     <canvas id="c" width="512" height="384"></canvas>
-  </div>
-  <div class="bar">
+    <canvas id="cur" width="512" height="384"></canvas>
+    <div id="victory" class="victory">
+      <h2>LEVEL COMPLETE!</h2>
+      <div id="stars" class="stars">★★★</div>
+      <div class="victory-btns">
+        <button type="button" id="vReplay" class="btn-win">REPLAY [R]</button>
+        <button type="button" id="vNext" class="btn-next btn-win">NEXT LEVEL ▸ [N]</button>
+      </div>
+    </div>
+  </main>
+
+  <footer class="dock">
     <div class="grp">
-      <button type="button" id="bFeed" class="active-feed">Feed</button>
-      <button type="button" id="bSalt">Salt</button>
-      <button type="button" id="bWall">Wall</button>
+      <button type="button" id="bFeed" class="btn-feed active"><span class="hk">[1]</span>FEED</button>
+      <button type="button" id="bSalt" class="btn-salt"><span class="hk">[2]</span>SALT</button>
+      <button type="button" id="bWall" class="btn-wall"><span class="hk">[3]</span>WALL</button>
     </div>
     <div class="grp">
-      <button type="button" id="bPuzzle" class="puzzle-btn">Puzzle ▸ Sandbox</button>
-      <button type="button" id="bReset">Reset</button>
-      <select id="palette">
+      <button type="button" id="bNext" class="btn-next"><span class="hk">[N]</span>LEVEL ▸</button>
+      <button type="button" id="bReset"><span class="hk">[R]</span>RESET</button>
+      <select id="palette" aria-label="Palette">
         <option value="0">Amber Gold</option>
         <option value="1">Vellum Ink</option>
         <option value="2">Copper Lapis</option>
       </select>
-      <select id="agents">
+      <select id="agents" aria-label="Agents">
         <option value="25000">25K</option>
         <option value="50000" selected>50K</option>
         <option value="100000">100K</option>
       </select>
     </div>
+  </footer>
+
+  <div class="legend">
+    <span><i class="dot dot-mold"></i>Mold Tendrils</span>
+    <span><i class="dot dot-feed"></i>Feed (Attracts)</span>
+    <span><i class="dot dot-salt"></i>Salt (Repels)</span>
+    <span><i class="dot dot-wall"></i>Wall (Barrier)</span>
   </div>
+
   <script src="app.js"></script>
 </body>
 </html>

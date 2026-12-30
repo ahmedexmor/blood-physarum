@@ -76,22 +76,39 @@ pub fn physarum_init(
 
     let count = agents.len() / 4u64
     let rng = if seed == 0u32 { 133742069u32 } else { seed }
-    let cx = width.to_f32() * 0.5
-    let cy = height.to_f32() * 0.5
-    let max_r = (if width < height { width } else { height }).to_f32() * 0.34
     let two_pi: f32 = 6.2831853
+    let wf = width.to_f32()
+    let hf = height.to_f32()
+    let base_r = (if width < height { width } else { height }).to_f32() * 0.24
+
+    // Semi-random organic multi-cluster spawn (2 or 3 jittered hubs per seed)
+    let c0x = wf * (0.34 + ((xorshift32(mut rng) & 1023u32).to_f32() / 1023.0) * 0.32)
+    let c0y = hf * (0.34 + ((xorshift32(mut rng) & 1023u32).to_f32() / 1023.0) * 0.32)
+    let c1x = wf * (0.30 + ((xorshift32(mut rng) & 1023u32).to_f32() / 1023.0) * 0.40)
+    let c1y = hf * (0.30 + ((xorshift32(mut rng) & 1023u32).to_f32() / 1023.0) * 0.40)
+    let c2x = wf * (0.32 + ((xorshift32(mut rng) & 1023u32).to_f32() / 1023.0) * 0.36)
+    let c2y = hf * (0.32 + ((xorshift32(mut rng) & 1023u32).to_f32() / 1023.0) * 0.36)
 
     for i in 0..count {
         let u1 = (xorshift32(mut rng) & 65535u32).to_f32() / 65535.0
         let u2 = (xorshift32(mut rng) & 65535u32).to_f32() / 65535.0
         let u3 = (xorshift32(mut rng) & 65535u32).to_f32() / 65535.0
+        let pick = i % 3u64
+        let hx = if pick == 0u64 { c0x } else if pick == 1u64 { c1x } else { c2x }
+        let hy = if pick == 0u64 { c0y } else if pick == 1u64 { c1y } else { c2y }
         let theta = u1 * two_pi
-        let rad = max_r * (0.2 + 0.8 * u2)
+        let rad = base_r * (0.12 + 0.88 * u2)
+        let px = hx + fast_cos(theta) * rad
+        let py = hy + fast_sin(theta) * rad
+        if px < 4.0 { px = 4.0 }
+        if px >= wf - 4.0 { px = wf - 4.0 }
+        if py < 4.0 { py = 4.0 }
+        if py >= hf - 4.0 { py = hf - 4.0 }
         let base = i * 4u64
-        agents[base] = cx + fast_cos(theta) * rad
-        agents[base + 1u64] = cy + fast_sin(theta) * rad
-        agents[base + 2u64] = theta + 3.1415927 + (u3 - 0.5) * 0.55
-        agents[base + 3u64] = 0.9 + u3 * 0.45
+        agents[base] = px
+        agents[base + 1u64] = py
+        agents[base + 2u64] = theta + 3.1415927 + (u3 - 0.5) * 1.15
+        agents[base + 3u64] = 0.88 + u3 * 0.48
     }
     count.to_u32()
 }
@@ -178,7 +195,11 @@ pub fn add_salt(mut food: [u8], mut trail: [f32], mut salt: [f32], w: u32, h: u3
     physarum_paint(mut food, mut trail, mut salt, w, h, x, y, r, 3u8)
 }
 
-/// Curated zero-neon-teal RGBA palettes with distinct crimson/ash salt halo.
+/// 4-way unmistakable high-contrast stimulus colors (zero neon teal):
+///   Mold  : Warm Amber-Gold / Cream (#F59E0B -> #FEF3C7)
+///   Feed  : Living Emerald Green (#22C55E core + bright green halo)
+///   Salt  : Hazard Crimson Red (#EF4444 core + warning red halo)
+///   Wall  : Light Warm Stone / Slate (#CBD5E1 / #94A3B8)
 priv fn write_pixel(mut pixels: [u8], idx: u64, val: f32, sv: f32, cell: u8, palette: u32) {
     let p = idx * 4u64
     let v = val
@@ -194,47 +215,44 @@ priv fn write_pixel(mut pixels: [u8], idx: u64, val: f32, sv: f32, cell: u8, pal
     let b: u8 = 0u8
 
     if cell == 3u8 {
-        r = 196u8
-        gr = 62u8
-        b = 54u8
+        // Salt core: Hazard Crimson Red (#EF4444)
+        r = 239u8
+        gr = 68u8
+        b = 68u8
     } else if cell == 2u8 {
-        r = 78u8
-        gr = 72u8
-        b = 64u8
+        // Wall core: Light Warm Stone / Slate (#CBD5E1)
+        r = 203u8
+        gr = 213u8
+        b = 225u8
     } else if cell == 1u8 {
-        if palette == 1u32 {
-            r = 140u8
-            gr = 36u8
-            b = 27u8
-        } else {
-            r = 250u8
-            gr = 236u8
-            b = 192u8
-        }
+        // Feed core: Living Emerald Green (#4ADE80)
+        r = 74u8
+        gr = 222u8
+        b = 128u8
     } else if palette == 1u32 {
-        // Archival Ink on Vellum (#F6F0E4 -> iron-gall ink, crimson salt halo)
-        let rf = 246.0 - g * 217.0 - s * 42.0
-        let gf = 240.0 - g * 216.0 - s * 135.0
-        let bf = 228.0 - g * 209.0 - s * 140.0
-        r = (if rf < 0.0 { 0.0 } else { rf }).to_u8()
-        gr = (if gf < 0.0 { 0.0 } else { gf }).to_u8()
-        b = (if bf < 0.0 { 0.0 } else { bf }).to_u8()
+        // Archival Ink on Vellum (warm rag parchment ground, unmistakable emerald/red halos)
+        let rf = 246.0 - g * 195.0 + s * 10.0
+        let gf = 240.0 - g * 185.0 - s * 165.0
+        let bf = 228.0 - g * 195.0 - s * 160.0
+        r = (if rf < 0.0 { 0.0 } else { if rf > 255.0 { 255.0 } else { rf } }).to_u8()
+        gr = (if gf < 0.0 { 0.0 } else { if gf > 255.0 { 255.0 } else { gf } }).to_u8()
+        b = (if bf < 0.0 { 0.0 } else { if bf > 255.0 { 255.0 } else { bf } }).to_u8()
     } else if palette == 2u32 {
-        // Copper & Lapis (#0E1726 -> ultramarine -> bronze, rose-rust salt halo)
-        let rf = 14.0 + g * 187.0 + g2 * 43.0 + s * 128.0
-        let gf = 23.0 + g * 99.0 + g2 * 89.0 + s * 22.0
-        let bf = 38.0 + g * 76.0 + g2 * 41.0 + s * 18.0
+        // Copper & Lapis (deep navy ground, amber-copper mold, crimson salt aura)
+        let rf = 14.0 + g * 195.0 + g2 * 40.0 + s * 175.0
+        let gf = 23.0 + g * 108.0 + g2 * 92.0 + s * 14.0
+        let bf = 42.0 + g * 58.0 + g2 * 38.0 + s * 14.0
         r = (if rf > 255.0 { 255.0 } else { rf }).to_u8()
         gr = (if gf > 255.0 { 255.0 } else { gf }).to_u8()
         b = (if bf > 255.0 { 255.0 } else { bf }).to_u8()
     } else {
-        // Obsidian & Amber Gold (#12100E -> amber/gold, muted crimson salt halo)
-        let rf = 18.0 + g * 195.0 + g2 * 34.0 + s * 118.0
-        let gf = 16.0 + g * 112.0 + g2 * 101.0 + s * 20.0
-        let bf = 14.0 + g * 34.0 + g2 * 134.0 + s * 18.0
-        r = (if rf > 255.0 { 255.0 } else { rf }).to_u8()
-        gr = (if gf > 255.0 { 255.0 } else { gf }).to_u8()
-        b = (if bf > 255.0 { 255.0 } else { bf }).to_u8()
+        // Obsidian & Amber Gold (#12100E -> #F59E0B -> #FEF3C7, crimson salt aura)
+        let rf = 18.0 + g * 227.0 + g2 * 10.0 + s * 165.0
+        let gf = 16.0 + g * 142.0 + g2 * 85.0 + s * 14.0
+        let bf = 14.0 - g * 3.0 + g2 * 188.0 + s * 18.0
+        r = (if rf < 0.0 { 0.0 } else { if rf > 255.0 { 255.0 } else { rf } }).to_u8()
+        gr = (if gf < 0.0 { 0.0 } else { if gf > 255.0 { 255.0 } else { gf } }).to_u8()
+        b = (if bf < 0.0 { 0.0 } else { if bf > 255.0 { 255.0 } else { bf } }).to_u8()
     }
 
     pixels[p] = r

@@ -14,6 +14,7 @@ WEB = Path(__file__).resolve().parent
 ALLOWED_HOSTS = {"127.0.0.1:8791", "localhost:8791", "127.0.0.1", "localhost"}
 MIME = {
     ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
     ".js": "application/javascript; charset=utf-8",
     ".wasm": "application/wasm",
     ".svg": "image/svg+xml",

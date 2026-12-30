@@ -1,35 +1,51 @@
 (() => {
   "use strict";
 
-  const W = 512;
-  const H = 384;
-  const PIX = W * H;
-
+  const W = 512, H = 384, PIX = W * H;
   const PUZZLES = [
-    { id: 0, label: "Sandbox", goal: "Sandbox: Morocco Caravan network — paint Feed (attracts), Salt (repels), or Walls." },
-    { id: 1, label: "1 · Connect", goal: "Connect all 4 oasis food nodes into 1 living transport network." },
-    { id: 2, label: "2 · Salt Maze", goal: "Guide the mold around the Salt barriers from Start (left) to Goal (right) using Feed." },
-    { id: 3, label: "3 · Shortest Path", goal: "Guide the mold across the short upper bridge instead of the long lower detour." },
-    { id: 4, label: "4 · Steer Clear", goal: "Use Salt to deflect mold away from the center hazard into both safe sanctuaries." },
+    { id: 0, badge: "SANDBOX", goal: "Sandbox: Morocco Caravan — paint Feed, Salt, or Walls." },
+    { id: 1, badge: "LEVEL 1/4 · CONNECT", goal: "Connect all 4 green oasis nodes into 1 golden mold network." },
+    { id: 2, badge: "LEVEL 2/4 · SALT MAZE", goal: "Guide mold around crimson Salt barriers from Left to Right using Feed." },
+    { id: 3, badge: "LEVEL 3/4 · SHORTEST PATH", goal: "Guide mold over the short upper bridge instead of the long detour." },
+    { id: 4, badge: "LEVEL 4/4 · STEER CLEAR", goal: "Use Salt to deflect mold around the center hazard into both safe nodes." },
   ];
 
   const canvas = document.getElementById("c");
   const ctx = canvas.getContext("2d", { alpha: false });
-  const hud = document.getElementById("hud");
+  const curCanvas = document.getElementById("cur");
+  const cctx = curCanvas.getContext("2d");
+  const lvlBadge = document.getElementById("lvlBadge");
+  const dropsVal = document.getElementById("dropsVal");
+  const timeVal = document.getElementById("timeVal");
+  const techPill = document.getElementById("techPill");
   const goalText = document.getElementById("goalText");
-  const badge = document.getElementById("badge");
+  const pctText = document.getElementById("pctText");
+  const barFill = document.getElementById("barFill");
+  const victory = document.getElementById("victory");
+  const starsEl = document.getElementById("stars");
   const bFeed = document.getElementById("bFeed");
   const bSalt = document.getElementById("bSalt");
   const bWall = document.getElementById("bWall");
-  const bPuzzle = document.getElementById("bPuzzle");
+  const bNext = document.getElementById("bNext");
   const bReset = document.getElementById("bReset");
+  const vReplay = document.getElementById("vReplay");
+  const vNext = document.getElementById("vNext");
   const paletteSel = document.getElementById("palette");
   const agentsSel = document.getElementById("agents");
 
   let ex = null, mem = null, wasmBytes = 0, importCount = 0;
-  let agentCount = 50000, palette = 0, puzzleIdx = 0, brush = 1, seed = 133742;
+  let agentCount = 50000, palette = 0, puzzleIdx = 0, brush = 1;
+  let drops = 0, levelStartAt = performance.now(), levelSolved = false;
+  let seed = ((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0) || 133742;
   let pAgents = 0, pTrail = 0, pScratch = 0, pSalt = 0, pFood = 0, pPixels = 0;
   let nAgentsF32 = 0, nPixelsU8 = PIX * 4, imgData = null;
+
+  let curX = -100, curY = -100, curInside = false, drawing = false, activeKind = 1;
+
+  function freshSeed() {
+    seed = ((seed + Date.now() + Math.floor(Math.random() * 0xffff)) >>> 0) || 42;
+    return seed;
+  }
 
   function allocBuffers(count) {
     if (pAgents) ex.blood_free(pAgents, nAgentsF32 * 4);
@@ -38,7 +54,6 @@
     if (pSalt) ex.blood_free(pSalt, PIX * 4);
     if (pFood) ex.blood_free(pFood, PIX);
     if (pPixels) ex.blood_free(pPixels, nPixelsU8);
-
     agentCount = count;
     nAgentsF32 = agentCount * 4;
     pAgents = ex.blood_alloc(nAgentsF32 * 4, 16) >>> 0;
@@ -47,9 +62,6 @@
     pSalt = ex.blood_alloc(PIX * 4, 16) >>> 0;
     pFood = ex.blood_alloc(PIX, 16) >>> 0;
     pPixels = ex.blood_alloc(nPixelsU8, 16) >>> 0;
-    if (!pAgents || !pTrail || !pScratch || !pSalt || !pFood || !pPixels) {
-      throw new Error("blood_alloc failed");
-    }
     loadPuzzle(puzzleIdx);
   }
 
@@ -70,18 +82,21 @@
   function loadPuzzle(idx) {
     puzzleIdx = idx % PUZZLES.length;
     const p = PUZZLES[puzzleIdx];
-    seed = (seed + 7919) >>> 0;
-    ex.reset_sim(pAgents, nAgentsF32, pTrail, PIX, pSalt, PIX, pFood, PIX, W, H, seed);
-    bPuzzle.textContent = "Puzzle ▸ " + p.label;
+    drops = 0;
+    levelSolved = false;
+    levelStartAt = performance.now();
+    dropsVal.textContent = "0";
+    victory.classList.remove("show");
+    lvlBadge.textContent = p.badge;
     goalText.textContent = p.goal;
+    barFill.style.width = p.id === 0 ? "100%" : "0%";
+    pctText.textContent = p.id === 0 ? "FREE PLAY" : "0%";
 
+    ex.reset_sim(pAgents, nAgentsF32, pTrail, PIX, pSalt, PIX, pFood, PIX, W, H, freshSeed());
     if (p.id === 0) {
-      const pts = [[235, 62, 10], [192, 146, 11], [152, 190, 13], [305, 148, 11], [182, 272, 12], [118, 326, 9], [412, 122, 9]];
-      for (const [x, y, r] of pts) paintKind(x, y, r, 1);
-      badge.className = "badge";
-      badge.textContent = "SANDBOX";
+      for (const [x, y, r] of [[235, 62, 10], [192, 146, 11], [152, 190, 13], [305, 148, 11], [182, 272, 12], [118, 326, 9], [412, 122, 9]]) paintKind(x, y, r, 1);
     } else if (p.id === 1) {
-      for (const [x, y] of [[128, 96], [384, 96], [128, 288], [384, 288]]) paintKind(x, y, 12, 1);
+      for (const [x, y] of [[128, 96], [384, 96], [128, 288], [384, 288]]) paintKind(x, y, 13, 1);
     } else if (p.id === 2) {
       paintKind(88, 192, 14, 1);
       paintKind(424, 192, 14, 1);
@@ -103,37 +118,77 @@
 
   function setBrush(k) {
     brush = k;
-    bFeed.className = k === 1 ? "active-feed" : "";
-    bSalt.className = k === 3 ? "active-salt" : "";
-    bWall.className = k === 2 ? "active-wall" : "";
+    bFeed.className = k === 1 ? "btn-feed active" : "btn-feed";
+    bSalt.className = k === 3 ? "btn-salt active" : "btn-salt";
+    bWall.className = k === 2 ? "btn-wall active" : "btn-wall";
   }
 
-  let drawing = false, activeKind = 1;
+  function drawCursor() {
+    cctx.clearRect(0, 0, W, H);
+    if (!curInside) return;
+    const k = drawing ? activeKind : brush;
+    const r = k === 2 ? 12 : 9;
+    cctx.save();
+    cctx.lineWidth = 2;
+    if (k === 1) {
+      cctx.strokeStyle = "#4ADE80";
+      cctx.fillStyle = "rgba(34, 197, 94, 0.2)";
+      cctx.beginPath(); cctx.arc(curX, curY, r, 0, Math.PI * 2); cctx.fill(); cctx.stroke();
+      cctx.beginPath(); cctx.moveTo(curX - 4, curY); cctx.lineTo(curX + 4, curY); cctx.moveTo(curX, curY - 4); cctx.lineTo(curX, curY + 4); cctx.stroke();
+    } else if (k === 3) {
+      cctx.strokeStyle = "#EF4444";
+      cctx.fillStyle = "rgba(239, 68, 68, 0.22)";
+      cctx.beginPath(); cctx.arc(curX, curY, r, 0, Math.PI * 2); cctx.fill(); cctx.stroke();
+      cctx.beginPath(); cctx.moveTo(curX - 4, curY - 4); cctx.lineTo(curX + 4, curY + 4); cctx.moveTo(curX + 4, curY - 4); cctx.lineTo(curX - 4, curY + 4); cctx.stroke();
+    } else {
+      cctx.strokeStyle = "#CBD5E1";
+      cctx.fillStyle = "rgba(203, 213, 225, 0.22)";
+      cctx.fillRect(curX - r, curY - r, r * 2, r * 2);
+      cctx.strokeRect(curX - r, curY - r, r * 2, r * 2);
+    }
+    cctx.restore();
+  }
+
   function pos(ev) {
     const r = canvas.getBoundingClientRect();
     return [Math.round(((ev.clientX - r.left) / r.width) * W), Math.round(((ev.clientY - r.top) / r.height) * H)];
   }
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  canvas.addEventListener("pointerenter", () => { curInside = true; });
+  canvas.addEventListener("pointerleave", () => { curInside = false; cctx.clearRect(0, 0, W, H); });
   canvas.addEventListener("pointerdown", (e) => {
     drawing = true;
     activeKind = e.button === 2 ? 3 : brush;
-    const [x, y] = pos(e);
-    paintKind(x, y, activeKind === 2 ? 12 : 9, activeKind);
+    [curX, curY] = pos(e);
+    paintKind(curX, curY, activeKind === 2 ? 12 : 9, activeKind);
+    drops++; dropsVal.textContent = String(drops);
   });
   canvas.addEventListener("pointermove", (e) => {
-    if (!drawing) return;
-    const [x, y] = pos(e);
-    paintKind(x, y, activeKind === 2 ? 12 : 8, activeKind);
+    curInside = true;
+    [curX, curY] = pos(e);
+    if (drawing) {
+      paintKind(curX, curY, activeKind === 2 ? 12 : 8, activeKind);
+      drops++; dropsVal.textContent = String(drops);
+    }
   });
   window.addEventListener("pointerup", () => { drawing = false; });
 
   bFeed.addEventListener("click", () => setBrush(1));
   bSalt.addEventListener("click", () => setBrush(3));
   bWall.addEventListener("click", () => setBrush(2));
-  bPuzzle.addEventListener("click", () => loadPuzzle(puzzleIdx + 1));
+  bNext.addEventListener("click", () => loadPuzzle(puzzleIdx + 1));
   bReset.addEventListener("click", () => loadPuzzle(puzzleIdx));
+  vReplay.addEventListener("click", () => loadPuzzle(puzzleIdx));
+  vNext.addEventListener("click", () => loadPuzzle(puzzleIdx + 1));
   paletteSel.addEventListener("change", () => { palette = parseInt(paletteSel.value, 10) || 0; });
   agentsSel.addEventListener("change", () => allocBuffers(parseInt(agentsSel.value, 10) || 50000));
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "1") setBrush(1);
+    else if (e.key === "2") setBrush(3);
+    else if (e.key === "3") setBrush(2);
+    else if (e.key === "r" || e.key === "R") loadPuzzle(puzzleIdx);
+    else if (e.key === "n" || e.key === "N") loadPuzzle(puzzleIdx + 1);
+  });
 
   let frames = 0, lastAt = performance.now();
   function frame(now) {
@@ -143,19 +198,25 @@
       if (!imgData) imgData = ctx.createImageData(W, H);
       imgData.data.set(new Uint8ClampedArray(mem.buffer, pPixels, nPixelsU8));
       ctx.putImageData(imgData, 0, 0);
+      drawCursor();
     }
     frames++;
-    if (now - lastAt >= 500) {
+    if (!levelSolved) timeVal.textContent = ((now - levelStartAt) / 1000).toFixed(1) + "s";
+    if (now - lastAt >= 400) {
       const fps = Math.round((frames * 1000) / (now - lastAt));
-      frames = 0;
-      lastAt = now;
-      hud.textContent = `${fps} FPS · ${(agentCount / 1000).toFixed(0)}K agents · ${(wasmBytes / 1024).toFixed(1)} KB .wasm · ${importCount} host imports`;
+      frames = 0; lastAt = now;
+      techPill.textContent = `${fps} FPS · ${(agentCount / 1000).toFixed(0)}K · ${(wasmBytes / 1024).toFixed(1)} KB · ${importCount} imp`;
       const pid = PUZZLES[puzzleIdx].id;
-      if (pid > 0) {
+      if (pid > 0 && !levelSolved) {
         const pct = ex.puzzle_progress(pTrail, PIX, W, H, pid) >>> 0;
         const solved = (ex.puzzle_solved(pTrail, PIX, W, H, pid) >>> 0) === 1;
-        badge.className = solved ? "badge solved" : "badge";
-        badge.textContent = solved ? `SOLVED! (${pct}%)` : `${pct}%`;
+        barFill.style.width = `${pct}%`;
+        pctText.textContent = `${pct}%`;
+        if (solved) {
+          levelSolved = true;
+          starsEl.textContent = drops <= 12 ? "★★★" : (drops <= 30 ? "★★☆" : "★☆☆");
+          victory.classList.add("show");
+        }
       }
     }
     requestAnimationFrame(frame);
@@ -173,6 +234,5 @@
     allocBuffers(agentCount);
     requestAnimationFrame(frame);
   }
-
-  boot().catch((err) => { hud.textContent = "Wasm load failed: " + String(err); });
+  boot().catch((err) => { techPill.textContent = "Wasm error: " + String(err); });
 })();

@@ -1,40 +1,34 @@
 # blood-physarum
 
-**Interactive 100K-agent Physarum slime-mold simulator & puzzle lab compiled from pure [Blood](https://github.com/anomalyco/blood) (`v0.0.28`) to a `7.6 KB` gzipped, zero-import WebAssembly module.**
+**Interactive 100K-agent Physarum slime-mold puzzle game compiled from pure [Blood](https://github.com/anomalyco/blood) (`v0.0.28`) to a `7.8 KB` gzipped, zero-import WebAssembly module.**
 
 > **Pre-alpha notice:** Built on **Blood `v0.0.28`** (pre-1.0, no backward-compatibility guarantee, unaudited runtime/crypto). Intended for interactive visualization, emergence demos, and WebAssembly exploration — **not for production security-critical deployments.**
 
 ## What's Inside
 
-- **True Good/Bad Chemotaxis:** Diffusing **Feed** attractant (amber/gold), diffusing **Salt** repellent (crimson/ash halo — agents recoil and route around toxic zones), and solid **Wall** barriers.
-- **4 Playable Puzzles (Evaluated in Pure Blood Wasm):**
-  1. **`Connect`**: Connect 4 oasis food nodes into 1 living transport network.
-  2. **`Salt Maze`**: Guide mold around toxic Salt barriers from Start to Goal using Feed breadcrumbs.
-  3. **`Shortest Path`**: Guide mold across the short upper bridge over the long lower detour.
-  4. **`Steer Clear`**: Use Salt repellents to deflect mold away from a center hazard into 2 safe sanctuaries.
-- **Ultra-Minimal UI:** `Feed` · `Salt` · `Wall`, 1 compact `Puzzle ▸` cycle button + live `%` / `SOLVED!` badge, `Reset`, `Palette` (*Amber Gold*, *Vellum Ink*, *Copper Lapis*), `Agents` (`25K`/`50K`/`100K`).
+- **4-Way High-Contrast Stimulus Colors:** Luminous **Amber-Gold** mold tendrils, **Emerald Green** `Feed` attractant (`#4ADE80`), **Hazard Crimson** `Salt` repellent (`#EF4444`), and **Light Warm Stone** `Wall` barriers (`#CBD5E1`).
+- **Semi-Random Multi-Cluster Starts:** Every run/reset uses a fresh dynamic seed (`Date.now() ^ Math.random()`) so mold tendrils emerge organically from jittered clusters.
+- **Custom Live Canvas Cursor:** OS cursor hidden over canvas; live green `+` drop ring for `Feed`, crimson `×` hazard ring for `Salt`, stone square for `Wall`.
+- **Gamified Big-UI Puzzle Lab (4 Pure-Blood Puzzles):**
+  - Top HUD (`SANDBOX` / `LEVEL 1/4..4/4`), visual progress bar, `DROPS` counter, live `TIME`, hotkeys `[1] FEED` `[2] SALT` `[3] WALL` `[R] RESET` `[N] NEXT`, and **`LEVEL COMPLETE! ★★★`** victory overlay.
 
 ## Verified Measurements (2026-12-30, Apple M3 Pro)
 
 | Metric | Value | Notes |
 | --- | --- | --- |
 | Blood toolchain | **`0.0.28`** (`#43475fb3`) | `BLOOD_WASM_LD` = Homebrew `lld 23.1.8` (`wasm-ld`) |
-| `.wasm` raw size | **`23,259 B`** (`22.7 KB`) | `blood build --release --opt 3 --lto full --emit cdylib --target wasm32-unknown-unknown` |
-| `.wasm` gzipped size | **`7,822 B`** (`7.6 KB`) | `gzip -c web/physarum.wasm \| wc -c` |
+| `.wasm` raw size | **`24,059 B`** (`23.5 KB`) | `blood build --release --opt 3 --lto full --emit cdylib --target wasm32-unknown-unknown` |
+| `.wasm` gzipped size | **`8,021 B`** (`7.8 KB`) | `gzip -c web/physarum.wasm \| wc -c` |
 | WebAssembly host imports | **`0`** (`caps: []`) | Pure linear memory, zero JS simulation logic, zero `unsafe` |
-| Test suite (`blood test --engine vm`) | **`1 passed, 0 failed`** | Covers `physarum_init`, `add_food`, `add_salt`, `physarum_step`, `puzzle_progress`, `puzzle_solved` |
+| Seeded spawn check | **`SEEDS_DIFFER=true`** | Verified via `node web/verify_wasm.mjs` (`FEED_RGB=74,222,128`, `SALT_RGB=239,68,68`) |
 
 ## Quickstart
 
 ```bash
-curl -fsSL https://blood-lang.org/install.sh | sh
-brew install lld   # macOS (or `sudo apt-get install -y lld` on Linux)
-
 export PATH="$HOME/.blood/bin:/opt/homebrew/opt/lld/bin:$PATH"
 export BLOOD_WASM_LD=/opt/homebrew/opt/lld/bin/wasm-ld
 
-blood check
-blood test --engine vm
+blood check && blood test --engine vm
 blood build --release --opt 3 --lto full --emit cdylib --target wasm32-unknown-unknown -o web/physarum.wasm
 node web/verify_wasm.mjs
 python3 web/server.py   # http://127.0.0.1:8791

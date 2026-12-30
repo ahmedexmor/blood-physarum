@@ -411,14 +411,19 @@ pub fn physarum_step(
             let pidx = iy * w + ix
             let cell = food[pidx]
             if cell >= 201u8 || salt[pidx] > 0.52 {
-                // Concentrated Salt kills the agent and slowly neutralizes!
+                // Concentrated Salt kills the agent and is visibly consumed/neutralized!
                 agents[base + 3u64] = 0.0
                 if alive > 0u32 { alive -= 1u32 }
                 killed += 1u32
-                if cell >= 202u8 {
-                    food[pidx] = cell - 1u8
-                } else if cell == 201u8 {
+                if cell >= 209u8 {
+                    food[pidx] = cell - 8u8
+                } else if cell >= 201u8 {
                     food[pidx] = 0u8
+                }
+                if salt[pidx] > 0.12 {
+                    salt[pidx] = salt[pidx] - 0.12
+                } else {
+                    salt[pidx] = 0.0
                 }
                 continue
             } else if cell == 200u8 {

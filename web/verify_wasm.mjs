@@ -29,14 +29,26 @@ for (let s = 0; s < 6; s++) {
 const afterFeed = ex.living_agents(pMeta, 4) >>> 0;
 const eaten = ex.food_eaten(pMeta, 4) >>> 0;
 
-// 2. Test concentrated Salt kills living agents
+// 2. Test concentrated Salt kills living agents AND is visibly consumed on death
 ex.physarum_init(pAgents, N * 4, pTrail, PIX, pSalt, PIX, pFood, PIX, pMeta, 4, W, H, 16, 222);
 const beforeSalt = ex.living_agents(pMeta, 4) >>> 0;
 ex.add_salt(pFood, PIX, pTrail, PIX, pSalt, PIX, W, H, 8, 8, 12);
+const foodView0 = new Uint8Array(ex.memory.buffer, pFood, PIX);
+let saltSumBefore = 0;
+for (let i = 0; i < PIX; i++) { if (foodView0[i] >= 201) saltSumBefore += (foodView0[i] - 200); }
+// Place all 16 agents inside the concentrated Salt patch to test real attrition
+const agSalt = new Float32Array(ex.memory.buffer, pAgents, N * 4);
+for (let i = 0; i < 16; i++) {
+  agSalt[i * 4] = 8.0; agSalt[i * 4 + 1] = 8.0; agSalt[i * 4 + 2] = 0.0; agSalt[i * 4 + 3] = 1.0;
+}
 for (let s = 0; s < 5; s++) {
   ex.physarum_step(pAgents, N * 4, pTrail, PIX, pScratch, PIX, pSalt, PIX, pFood, PIX, pPixels, PIX * 4, pMeta, 4, W, H, 0, 200 + s);
 }
 const afterSalt = ex.living_agents(pMeta, 4) >>> 0;
+const foodView1 = new Uint8Array(ex.memory.buffer, pFood, PIX);
+let saltSumAfter = 0;
+for (let i = 0; i < PIX; i++) { if (foodView1[i] >= 201) saltSumAfter += (foodView1[i] - 200); }
+const saltConsumed = saltSumAfter < saltSumBefore;
 
 console.log(`FEED_GROWTH=${beforeFeed}->${afterFeed} EATEN=${eaten} FOOD0=${foodBefore} SALT_DEATH=${beforeSalt}->${afterSalt}`);
 // 3. Verify strict reflecting box boundaries (zero wrap-around)
@@ -52,8 +64,8 @@ console.log(`BOUNDS_OK=${inBounds} BX=${bx.toFixed(2)} BY=${by.toFixed(2)}`);
 ex.add_wall_rect(pFood, PIX, pTrail, PIX, pSalt, PIX, W, H, 10, 10, 4, 4);
 const wallCenter = new Uint8Array(ex.memory.buffer, pFood, PIX)[7 * 16 + 7];
 const wallTrail = new Float32Array(ex.memory.buffer, pTrail, PIX)[7 * 16 + 7];
-console.log(`WALL_RECT=${wallCenter} WALL_TRAIL=${wallTrail}`);
-if (imports.length !== 0 || afterFeed <= beforeFeed || eaten <= 0 || afterSalt >= beforeSalt || !inBounds || wallCenter !== 200 || wallTrail !== 0) {
+console.log(`WALL_RECT=${wallCenter} WALL_TRAIL=${wallTrail} SALT_CONSUMED=${saltConsumed} (${saltSumBefore}->${saltSumAfter})`);
+if (imports.length !== 0 || afterFeed <= beforeFeed || eaten <= 0 || afterSalt >= beforeSalt || !saltConsumed || !inBounds || wallCenter !== 200 || wallTrail !== 0) {
   process.exit(1);
 }
 console.log("WASM_VERIFY_OK");

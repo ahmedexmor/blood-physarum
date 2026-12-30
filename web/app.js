@@ -45,6 +45,7 @@
   let nAgentsF32 = 0, nPixelsU8 = PIX * 4, imgData = null;
 
   let curX = -100, curY = -100, curInside = false, drawing = false, activeKind = 1;
+  let rectDragging = false, rectX0 = 0, rectY0 = 0;
 
   function freshSeed() {
     seed = ((seed + Date.now() + Math.floor(Math.random() * 0xffff)) >>> 0) || 42;
@@ -139,6 +140,19 @@
     const r = k === 2 ? 12 : 9;
     cctx.save();
     cctx.lineWidth = 2;
+    if (rectDragging) {
+      const rx = Math.min(rectX0, curX);
+      const ry = Math.min(rectY0, curY);
+      const rw = Math.max(6, Math.abs(curX - rectX0));
+      const rh = Math.max(6, Math.abs(curY - rectY0));
+      cctx.fillStyle = "rgba(203, 213, 225, 0.34)";
+      cctx.strokeStyle = "#CBD5E1";
+      cctx.setLineDash([5, 4]);
+      cctx.fillRect(rx, ry, rw, rh);
+      cctx.strokeRect(rx, ry, rw, rh);
+      cctx.restore();
+      return;
+    }
     if (k === 1) {
       cctx.strokeStyle = "#4ADE80";
       cctx.fillStyle = "rgba(34, 197, 94, 0.2)";
@@ -169,18 +183,34 @@
     drawing = true;
     activeKind = e.button === 2 ? 3 : brush;
     [curX, curY] = pos(e);
-    paintKind(curX, curY, activeKind === 2 ? 12 : 9, activeKind);
-    drops++; dropsVal.textContent = String(drops);
+    if (activeKind === 2) {
+      rectDragging = true;
+      rectX0 = curX;
+      rectY0 = curY;
+    } else {
+      paintKind(curX, curY, 9, activeKind);
+      drops++; dropsVal.textContent = String(drops);
+    }
   });
   canvas.addEventListener("pointermove", (e) => {
     curInside = true;
     [curX, curY] = pos(e);
-    if (drawing) {
-      paintKind(curX, curY, activeKind === 2 ? 12 : 8, activeKind);
+    if (drawing && !rectDragging) {
+      paintKind(curX, curY, 8, activeKind);
       drops++; dropsVal.textContent = String(drops);
     }
   });
-  window.addEventListener("pointerup", () => { drawing = false; });
+  window.addEventListener("pointerup", () => {
+    if (rectDragging) {
+      const x0 = Math.min(rectX0, curX), y0 = Math.min(rectY0, curY);
+      const x1 = Math.max(x0 + 5, Math.max(rectX0, curX));
+      const y1 = Math.max(y0 + 5, Math.max(rectY0, curY));
+      ex.add_wall_rect(pFood, PIX, pTrail, PIX, pSalt, PIX, W, H, x0 | 0, y0 | 0, x1 | 0, y1 | 0);
+      drops++; dropsVal.textContent = String(drops);
+      rectDragging = false;
+    }
+    drawing = false;
+  });
 
   bFeed.addEventListener("click", () => setBrush(1));
   bSalt.addEventListener("click", () => setBrush(3));

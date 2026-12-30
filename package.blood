@@ -8,6 +8,7 @@ Package {
             "add_food",
             "add_salt",
             "add_wall",
+            "add_wall_rect",
             "reset_sim",
             "puzzle_progress",
             "puzzle_solved",

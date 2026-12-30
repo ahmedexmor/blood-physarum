@@ -48,7 +48,12 @@ const bx = new Float32Array(ex.memory.buffer, pAgents, 4)[0];
 const by = new Float32Array(ex.memory.buffer, pAgents, 4)[1];
 const inBounds = bx >= 1.0 && bx <= W - 2.0 && by >= 1.0 && by <= H - 2.0;
 console.log(`BOUNDS_OK=${inBounds} BX=${bx.toFixed(2)} BY=${by.toFixed(2)}`);
-if (imports.length !== 0 || afterFeed <= beforeFeed || eaten <= 0 || afterSalt >= beforeSalt || !inBounds) {
+// 4. Verify add_wall_rect fills normalized clamped stone wall rect & clears trail/food/salt
+ex.add_wall_rect(pFood, PIX, pTrail, PIX, pSalt, PIX, W, H, 10, 10, 4, 4);
+const wallCenter = new Uint8Array(ex.memory.buffer, pFood, PIX)[7 * 16 + 7];
+const wallTrail = new Float32Array(ex.memory.buffer, pTrail, PIX)[7 * 16 + 7];
+console.log(`WALL_RECT=${wallCenter} WALL_TRAIL=${wallTrail}`);
+if (imports.length !== 0 || afterFeed <= beforeFeed || eaten <= 0 || afterSalt >= beforeSalt || !inBounds || wallCenter !== 200 || wallTrail !== 0) {
   process.exit(1);
 }
 console.log("WASM_VERIFY_OK");

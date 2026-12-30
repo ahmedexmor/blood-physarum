@@ -30,6 +30,7 @@
   const bSalt = document.getElementById("bSalt");
   const bWall = document.getElementById("bWall");
   const bNext = document.getElementById("bNext");
+  const bMute = document.getElementById("bMute");
   const bReset = document.getElementById("bReset");
   const vReplay = document.getElementById("vReplay");
   const vNext = document.getElementById("vNext");
@@ -39,7 +40,7 @@
 
   let ex = null, mem = null, wasmBytes = 0, importCount = 0;
   let agentCount = 50000, palette = 0, puzzleIdx = 0, brush = 1;
-  let drops = 0, levelStartAt = performance.now(), levelSolved = false, lastMold = 0;
+  let drops = 0, levelStartAt = performance.now(), levelSolved = false, extinctPlayed = false, lastMold = 0;
   let seed = ((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0) || 133742;
   let pAgents = 0, pTrail = 0, pScratch = 0, pSalt = 0, pFood = 0, pPixels = 0, pMeta = 0;
   let nAgentsF32 = 0, nPixelsU8 = PIX * 4, imgData = null;
@@ -91,6 +92,7 @@
     const p = PUZZLES[puzzleIdx];
     drops = 0;
     levelSolved = false;
+    extinctPlayed = false;
     levelStartAt = performance.now();
     dropsVal.textContent = "0";
     victory.classList.remove("show");
@@ -133,43 +135,20 @@
     bWall.className = k === 2 ? "btn-wall active" : "btn-wall";
   }
 
-  function drawCursor() {
-    cctx.clearRect(0, 0, W, H);
-    if (!curInside) return;
-    const k = drawing ? activeKind : brush;
-    const r = k === 2 ? 12 : 9;
-    cctx.save();
-    cctx.lineWidth = 2;
-    if (rectDragging) {
-      const rx = Math.min(rectX0, curX);
-      const ry = Math.min(rectY0, curY);
-      const rw = Math.max(6, Math.abs(curX - rectX0));
-      const rh = Math.max(6, Math.abs(curY - rectY0));
-      cctx.fillStyle = "rgba(203, 213, 225, 0.34)";
-      cctx.strokeStyle = "#CBD5E1";
-      cctx.setLineDash([5, 4]);
-      cctx.fillRect(rx, ry, rw, rh);
-      cctx.strokeRect(rx, ry, rw, rh);
-      cctx.restore();
-      return;
+  function drawCursor(now) {
+    if (window.PhysarumCursors) {
+      window.PhysarumCursors.draw(cctx, W, H, {
+        inside: curInside,
+        x: curX,
+        y: curY,
+        kind: drawing ? activeKind : brush,
+        drawing,
+        rectDragging,
+        rectX0,
+        rectY0,
+        now,
+      });
     }
-    if (k === 1) {
-      cctx.strokeStyle = "#4ADE80";
-      cctx.fillStyle = "rgba(34, 197, 94, 0.2)";
-      cctx.beginPath(); cctx.arc(curX, curY, r, 0, Math.PI * 2); cctx.fill(); cctx.stroke();
-      cctx.beginPath(); cctx.moveTo(curX - 4, curY); cctx.lineTo(curX + 4, curY); cctx.moveTo(curX, curY - 4); cctx.lineTo(curX, curY + 4); cctx.stroke();
-    } else if (k === 3) {
-      cctx.strokeStyle = "#EF4444";
-      cctx.fillStyle = "rgba(239, 68, 68, 0.22)";
-      cctx.beginPath(); cctx.arc(curX, curY, r, 0, Math.PI * 2); cctx.fill(); cctx.stroke();
-      cctx.beginPath(); cctx.moveTo(curX - 4, curY - 4); cctx.lineTo(curX + 4, curY + 4); cctx.moveTo(curX + 4, curY - 4); cctx.lineTo(curX - 4, curY + 4); cctx.stroke();
-    } else {
-      cctx.strokeStyle = "#CBD5E1";
-      cctx.fillStyle = "rgba(203, 213, 225, 0.22)";
-      cctx.fillRect(curX - r, curY - r, r * 2, r * 2);
-      cctx.strokeRect(curX - r, curY - r, r * 2, r * 2);
-    }
-    cctx.restore();
   }
 
   function pos(ev) {
@@ -180,6 +159,7 @@
   canvas.addEventListener("pointerenter", () => { curInside = true; });
   canvas.addEventListener("pointerleave", () => { curInside = false; cctx.clearRect(0, 0, W, H); });
   canvas.addEventListener("pointerdown", (e) => {
+    if (window.PhysarumSfx) window.PhysarumSfx.unlock();
     drawing = true;
     activeKind = e.button === 2 ? 3 : brush;
     [curX, curY] = pos(e);
@@ -189,6 +169,10 @@
       rectY0 = curY;
     } else {
       paintKind(curX, curY, 9, activeKind);
+      if (window.PhysarumSfx) {
+        if (activeKind === 1) window.PhysarumSfx.playFeed();
+        else if (activeKind === 3) window.PhysarumSfx.playSalt();
+      }
       drops++; dropsVal.textContent = String(drops);
     }
   });
@@ -197,6 +181,10 @@
     [curX, curY] = pos(e);
     if (drawing && !rectDragging) {
       paintKind(curX, curY, 8, activeKind);
+      if (window.PhysarumSfx) {
+        if (activeKind === 1) window.PhysarumSfx.playFeed();
+        else if (activeKind === 3) window.PhysarumSfx.playSalt();
+      }
       drops++; dropsVal.textContent = String(drops);
     }
   });
@@ -206,6 +194,7 @@
       const x1 = Math.max(x0 + 5, Math.max(rectX0, curX));
       const y1 = Math.max(y0 + 5, Math.max(rectY0, curY));
       ex.add_wall_rect(pFood, PIX, pTrail, PIX, pSalt, PIX, W, H, x0 | 0, y0 | 0, x1 | 0, y1 | 0);
+      if (window.PhysarumSfx) window.PhysarumSfx.playWall();
       drops++; dropsVal.textContent = String(drops);
       rectDragging = false;
     }
@@ -216,6 +205,11 @@
   bSalt.addEventListener("click", () => setBrush(3));
   bWall.addEventListener("click", () => setBrush(2));
   bNext.addEventListener("click", () => loadPuzzle(puzzleIdx + 1));
+  bMute.addEventListener("click", () => {
+    if (!window.PhysarumSfx) return;
+    const isMuted = window.PhysarumSfx.toggleMute();
+    bMute.textContent = isMuted ? "SFX OFF" : "SFX ON";
+  });
   bReset.addEventListener("click", () => loadPuzzle(puzzleIdx));
   vReplay.addEventListener("click", () => loadPuzzle(puzzleIdx));
   vNext.addEventListener("click", () => loadPuzzle(puzzleIdx + 1));
@@ -238,7 +232,7 @@
       if (!imgData) imgData = ctx.createImageData(W, H);
       imgData.data.set(new Uint8ClampedArray(mem.buffer, pPixels, nPixelsU8));
       ctx.putImageData(imgData, 0, 0);
-      drawCursor();
+      drawCursor(now);
     }
     frames++;
     if (!levelSolved) timeVal.textContent = ((now - levelStartAt) / 1000).toFixed(1) + "s";
@@ -254,6 +248,10 @@
       eatenVal.textContent = eaten >= 1000 ? `${(eaten / 1000).toFixed(1)}K` : String(eaten);
       if (alive === 0 && !levelSolved) {
         extinct.classList.add("show");
+        if (!extinctPlayed && window.PhysarumSfx) {
+          extinctPlayed = true;
+          window.PhysarumSfx.playExtinct();
+        }
       }
       const pid = PUZZLES[puzzleIdx].id;
       if (pid > 0 && !levelSolved) {
@@ -265,6 +263,7 @@
           levelSolved = true;
           starsEl.textContent = drops <= 12 ? "★★★" : (drops <= 30 ? "★★☆" : "★☆☆");
           victory.classList.add("show");
+          if (window.PhysarumSfx) window.PhysarumSfx.playWin();
         }
       }
     }

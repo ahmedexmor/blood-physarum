@@ -37,6 +37,7 @@
   let nAgentsF32 = 0, nPixelsU8 = PIX * 4, imgData = null;
   let curX = -100, curY = -100, curInside = false, drawing = false, activeKind = 1;
   let rectDragging = false, rectX0 = 0, rectY0 = 0;
+  let lastPointerType = "mouse";
 
   const fmt = (n) => (n >= 1000 ? `${(n / 1000).toFixed(0)}K` : String(n));
   const freshSeed = () => { seed = ((seed + Date.now() + Math.floor(Math.random() * 0xffff)) >>> 0) || 42; return seed; };
@@ -127,13 +128,18 @@
 
   function pos(ev) {
     const r = canvas.getBoundingClientRect();
-    return [Math.round(((ev.clientX - r.left) / r.width) * W), Math.round(((ev.clientY - r.top) / r.height) * H)];
+    const x = Math.round(((ev.clientX - r.left) / r.width) * W);
+    const y = Math.round(((ev.clientY - r.top) / r.height) * H);
+    return [Math.max(0, Math.min(W - 1, x)), Math.max(0, Math.min(H - 1, y))];
   }
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   canvas.addEventListener("pointerenter", () => { curInside = true; });
   canvas.addEventListener("pointerleave", () => { curInside = false; cctx.clearRect(0, 0, W, H); });
   canvas.addEventListener("pointerdown", (e) => {
+    if (!e.isPrimary) return;
     if (window.PhysarumSfx) window.PhysarumSfx.unlock();
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    lastPointerType = e.pointerType || "mouse";
     drawing = true;
     activeKind = e.button === 2 ? 3 : brush;
     [curX, curY] = pos(e);
@@ -144,6 +150,7 @@
     }
   });
   canvas.addEventListener("pointermove", (e) => {
+    lastPointerType = e.pointerType || lastPointerType;
     curInside = true;
     [curX, curY] = pos(e);
     if (drawing && !rectDragging) {
@@ -151,7 +158,7 @@
       if (window.PhysarumSfx) { if (activeKind === 1) window.PhysarumSfx.playFeed(); else if (activeKind === 3) window.PhysarumSfx.playSalt(); }
     }
   });
-  window.addEventListener("pointerup", () => {
+  function finishPointer() {
     if (rectDragging) {
       const x0 = Math.min(rectX0, curX), y0 = Math.min(rectY0, curY);
       wallRect(x0, y0, Math.max(x0 + 5, Math.max(rectX0, curX)), Math.max(y0 + 5, Math.max(rectY0, curY)));
@@ -159,7 +166,13 @@
       rectDragging = false;
     }
     drawing = false;
-  });
+    if (lastPointerType === "touch") {
+      curInside = false;
+      cctx.clearRect(0, 0, W, H);
+    }
+  }
+  window.addEventListener("pointerup", finishPointer);
+  window.addEventListener("pointercancel", finishPointer);
 
   bFeed.addEventListener("click", () => setBrush(1));
   bSalt.addEventListener("click", () => setBrush(3));

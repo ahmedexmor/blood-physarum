@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>blood-physarum — Slime-Mold Lab (Blood Wasm)</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -14,8 +14,10 @@
 
     <main class="workspace">
       <div class="dish-wrap">
-        <canvas id="c" width="512" height="384"></canvas>
-        <canvas id="cur" width="512" height="384"></canvas>
+        <div class="dish-stage">
+          <canvas id="c" width="512" height="384"></canvas>
+          <canvas id="cur" width="512" height="384"></canvas>
+        </div>
 
         <div class="hud-top">
           <div class="hud-meter bio-meter" title="Biomass">
